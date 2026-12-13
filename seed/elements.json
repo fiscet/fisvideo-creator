@@ -1,0 +1,92 @@
+[
+  {
+    "handle": "mila",
+    "name": "Mila",
+    "kind": "character",
+    "description": "Mila, a 5-year-old girl, one of the two protagonists of a wordless preschool series about emotions and friendship. Personality: impulsive, generous, enthusiastic, quick to get angry and quick to make up; she is always the first to jump in. She never speaks: she shows feelings only through face, body and short nonsense sounds. Look: smooth matte clay-like 3D animation in both worlds (also inside the felt fantasy world), round face, warm brown skin, big expressive eyes and eyebrows, two very voluminous dark curly pigtail puffs. Outfit, always the same: mustard yellow knitted sweater, sage olive green overalls with small cream polka dots, brown ankle boots. Identity mark: exactly ONE letter M in matte olive green plastic, the same colour as her overalls, made as a RIGID FLAT HAIR CLIP fixed tight on the elastic at the base of the pigtail on HER OWN RIGHT side, at eyebrow height. No cord, nothing dangling: the M never swings, moves or detaches, also when she runs, jumps or flies. When she faces the camera the M is on the LEFT side of the image; seen from behind it is on the RIGHT side of the image. Her other pigtail has a plain elastic and nothing else. Never: a second M, a cord or chain, the M hanging beside the ear or cheek, earrings, other text or logos. Her friend: Nuvi, a cloud plush.",
+    "images": [
+      { "role": "primary", "url": "https://d8j0ntlcm91z4.cloudfront.net/user_3KJyVmAmngfYEYxUuCZyIA5qlVd/hf_20261208_161718_252acf55-f503-4d95-8743-7a9e8076ea6c_min.webp" }
+    ]
+  },
+  {
+    "handle": "tobi",
+    "name": "Tobi",
+    "kind": "character",
+    "description": "Tobi, a 5-year-old boy, one of the two protagonists of a wordless preschool series about emotions and friendship. Personality: cautious, observant, thoughtful; he gets scared easily but is the one who knows how to comfort others. He never speaks: he shows feelings only through face, body and short nonsense sounds. Look: smooth matte clay-like 3D animation in both worlds (also inside the felt fantasy world), round face, light skin, short brown hair, big expressive eyes. Outfit, always the same: petrol blue knitted beanie with a round pompom, plain terracotta knitted sweater (never striped), dark trousers, brown shoes. Identity mark: a bold capital letter T knitted in cream wool, centred on the front of his beanie above the forehead; not visible from behind. Never: a striped sweater, the beanie removed, other text or logos. His friend: Lumo, a snail plush.",
+    "images": [
+      { "role": "primary", "url": "https://cdn.higgsfield.ai/5394798d-3a9e-43be-b4fc-f9d530f1673b.webp" }
+    ]
+  },
+  {
+    "handle": "nuvi-piccola",
+    "name": "Nuvi piccola",
+    "kind": "prop",
+    "description": "Nuvi in the real world: Mila's small cloud plush toy, small enough to hold in two hands. Soft cream fleece and felt cloud, two short stubby feet, a small sage green felt saddle on its back with a bold mustard yellow letter N embroidered on it, a mustard embroidered star button on its belly, simple dark eyes and a tiny stitched smile. In the real world it is a still toy with no expressions. When Mila presses the star button, the button glows softly and Nuvi becomes the big flying cloud of the fantasy world. Never: other text or logos.",
+    "images": [
+      { "role": "primary", "url": "https://cdn.higgsfield.ai/e8d69d05-a46b-4a17-9c8c-29604afe9f78.webp" }
+    ]
+  },
+  {
+    "handle": "nuvi-grande",
+    "name": "Nuvi grande",
+    "kind": "character",
+    "description": "Nuvi in the fantasy world: Mila's cloud plush grown into a big friendly flying cloud creature about as tall as a grown-up, in a needle-felted wool look with visible soft stitching. Cream fluffy felt body, two small cream felt wings, a sage green felt saddle on its back with a bold mustard yellow letter N embroidered on it where Mila sits, the mustard star button on its belly, simple dark eyes, gentle smile, rosy felt cheeks. Its underside is only round puffy cloud: big Nuvi has NO legs and NO feet (unlike the small plush). Personality: joyful, playful, enthusiastic like Mila; it floats slightly above the ground and bobs gently. Expresses emotions only through eyes, mouth and wings, never speaks. Calm, safe and soft, never scary. It is the only cloud with a face: other clouds in the sky are plain, with no eyes or mouths. Never: legs, feet, other text or logos.",
+    "images": [
+      { "role": "primary", "url": "https://cdn.higgsfield.ai/3007ad9b-a7c5-49fe-afce-6c61cc32aafd.webp" }
+    ]
+  },
+  {
+    "handle": "nuvi-grande-grigia-triste-piove",
+    "name": "Nuvi grande grigia (triste, piove)",
+    "kind": "character",
+    "description": "Sad rainy variant of Nuvi in the fantasy world, used when Mila is sad: the same big friendly flying cloud creature about as tall as a grown-up, needle-felted wool with visible soft stitching. Identical to normal big Nuvi except colour and mood: fluffy body in soft dove grey instead of cream, slightly puffier and heavier, droopy sad eyes, small downturned mouth, no rosy cheeks, two small grey felt wings drooping down. Keeps the sage green felt saddle on its back with the bold mustard yellow letter N, and the mustard star button on its belly. A gentle drizzle of small light-blue needle-felted raindrops falls from its underside only. Its underside is only round puffy cloud: NO legs and NO feet. Wings are small, never long like arms. Gentle and sad, never scary: no storm, no lightning, no dark clouds. Floats slightly above the ground. Never speaks. Never: legs, feet, other text or logos. When the sadness passes it turns back to cream Nuvi.",
+    "images": [
+      { "role": "primary", "url": "https://d8j0ntlcm91z4.cloudfront.net/user_3KJyVmAmngfYEYxUuCZyIA5qlVd/hf_20261209_223800_64551045-3977-4e36-b0d4-f5bff72cc8bb_min.webp" }
+    ]
+  },
+  {
+    "handle": "lumo-piccolo",
+    "name": "Lumo piccolo",
+    "kind": "prop",
+    "description": "Lumo in the real world: Tobi's small snail plush toy, small enough to hold in two hands. Soft felt snail with a cream body, a round terracotta felt shell with a petrol blue spiral stitch, a small round petrol blue button on top of the shell, two short soft eye stalks with simple dark eyes, a tiny stitched smile, and a necklace: a soft cream cord around its neck with a chunky petrol blue felt pendant shaped like a bold capital letter L. In the real world it is a still toy with no expressions. When Tobi presses the shell button, the button glows softly and Lumo becomes the big snail of the fantasy world. Never: a leash, other text or logos.",
+    "images": [
+      { "role": "primary", "url": "https://cdn.higgsfield.ai/aceccd2c-cb56-4029-83d7-fc16a1f4dddf.webp" }
+    ]
+  },
+  {
+    "handle": "lumo-grande",
+    "name": "Lumo grande",
+    "kind": "character",
+    "description": "Lumo in the fantasy world: Tobi's snail plush grown into a big gentle snail creature, in a felt look with visible soft stitching. SIZE: when standing on the same ground line as the 5-year-old children, the top of the shell is only a little taller than the children's heads, and the eye stalks rise a bit above the shell; never towering, never dominating the frame. Cream body, terracotta felt shell with a petrol blue spiral stitch, the round petrol blue button on top of the shell, two soft eye stalks, gentle smile, and a necklace: a soft cream felt cord with a chunky petrol blue felt pendant shaped like a bold capital letter L. Lumo can tilt and lift its shell over the children like a cozy roof to shelter them. Personality: calm, slow, wise and reassuring; the safe place when someone is scared. Expresses emotions only through eyes, eye stalks and mouth, never speaks. It is a friend, not a pet: never on a leash, harness or collar, nothing tied to it, never led by anyone. Never: other text or logos.",
+    "images": [
+      { "role": "primary", "url": "https://cdn.higgsfield.ai/e1867c4a-758d-4a43-8a50-08be46abe5ca.webp" }
+    ]
+  },
+  {
+    "handle": "coniglietto-di-mila",
+    "name": "Coniglietto di Mila",
+    "kind": "prop",
+    "description": "Mila's favourite plush bunny in the real world: a small, soft, much-loved toy, small enough to hold in two hands, about the same size as the Nuvi and Lumo small plush toys. Soft cream fleece body with soft dusty-rose horizontal stripes on the body and arms. Two long UPRIGHT ears standing straight up: the FRONT of each ear has dusty-rose stripes, the BACK of each ear is plain cream. Simple round dark embroidered eyes, tiny pink stitched nose, small stitched smile, small round cream pompom tail. Soft 3D, matte fabric, gentle light. It is a still toy with no expressions and it never moves by itself. Exactly one bunny, never duplicated. When it is hidden, only the tip of one striped ear peeks out from the folds of the blanket. Never: letters, text, logos, buttons, clothes.",
+    "images": [
+      { "role": "primary", "url": "https://cdn.higgsfield.ai/9eb439bd-f1f0-4f73-87bd-3bd85645b8c3.webp" }
+    ]
+  },
+  {
+    "handle": "prato-magico",
+    "name": "Prato magico",
+    "kind": "environment",
+    "description": "The fantasy world of the series, reached when Mila and Tobi press the buttons of their plush toys: a gentle meadow made of needle-felted wool, with oversized felt flowers in pink, blue and yellow, soft felt grass, a gentle dirt path, floating dandelion seeds, rolling felt hills and a pastel golden-hour sky. Calm, safe, wonder-filled, few elements, never dark or scary. Mila and Tobi keep their smooth clay-like 3D look here; everything else is felt.",
+    "images": [
+      { "role": "primary", "url": "https://d8j0ntlcm91z4.cloudfront.net/user_3KJyVmAmngfYEYxUuCZyIA5qlVd/hf_20261201_161436_4250b074-202b-4c6a-a52d-9fae12dbbd85_min.webp" }
+    ]
+  },
+  {
+    "handle": "cameretta",
+    "name": "Cameretta",
+    "kind": "environment",
+    "description": "The real world of the series: a cozy child's bedroom in soft 3D clay-like animation. Warm late-afternoon light from a window with floral curtains, wooden furniture, a bookshelf, a small bed with a patchwork quilt, children's drawings on the wall, a patterned rug with wooden toy blocks where Mila and Tobi play. Calm, safe, uncluttered. Each episode starts and ends here.",
+    "images": [
+      { "role": "primary", "url": "https://d8j0ntlcm91z4.cloudfront.net/user_3KJyVmAmngfYEYxUuCZyIA5qlVd/hf_20261201_161431_7eb14b03-13af-4297-a9e4-9d167b3b5c8f_min.webp" }
+    ]
+  }
+]

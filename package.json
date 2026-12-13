@@ -1,0 +1,29 @@
+{
+  "name": "fisvideo-creator",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Orchestratore personale per video AI multi-scena: elements in SQLite, provider intercambiabili, server MCP.",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=20.12"
+  },
+  "scripts": {
+    "mcp": "tsx apps/mcp/src/server.ts",
+    "typecheck": "tsc -p packages/core --noEmit && tsc -p apps/mcp --noEmit",
+    "test": "vitest run",
+    "seed": "tsx packages/core/src/cli.ts seed",
+    "cache-elements": "tsx packages/core/src/cli.ts cache-elements",
+    "verify-models": "tsx packages/core/src/cli.ts verify-models"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/node": "^22.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0",
+    "vitest": "^3.0.0"
+  }
+}

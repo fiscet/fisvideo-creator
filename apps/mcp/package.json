@@ -1,0 +1,11 @@
+{
+  "name": "@fisvideo/mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@fisvideo/core": "*",
+    "@modelcontextprotocol/server": "^2.5.0",
+    "zod": "^4.0.0"
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "rules": [
+    {
+      "id": "no_text",
+      "check": "No text, letters, numbers, logos, badges, watermarks or captions appear anywhere in the frame, except those that are part of a product's reference images."
+    },
+    {
+      "id": "only_described_beings",
+      "check": "Only the people and animals described for this shot are present: no extra figures in the background or reflections."
+    },
+    {
+      "id": "anatomy",
+      "check": "Every visible person has normal anatomy: two arms, two legs, five fingers per hand, no merged, extra or missing limbs.",
+      "when": { "elementKinds": ["character"] }
+    },
+    {
+      "id": "character_identity",
+      "check": "Each recurring character matches the reference images: same face, hair, body type, outfit and colours.",
+      "when": { "elementKinds": ["character"] }
+    },
+    {
+      "id": "product_identity",
+      "check": "Each product or prop matches its reference images exactly: shape, proportions, colour, material, pattern, handle, strap and hardware, with no extra or missing parts and no warping.",
+      "when": { "elementKinds": ["prop"] }
+    },
+    {
+      "id": "vehicle_handedness",
+      "check": "Every vehicle has its steering wheel on the same side as in its reference images and in the previous shots (check the seat behind the wheel explicitly).",
+      "when": { "shotTypes": ["vehicle"], "keywords": ["car", "vehicle", "convertible", "truck", "van", "auto", "supercar", "steering"] }
+    },
+    {
+      "id": "vehicle_lane",
+      "check": "Every vehicle is in the lane, on the side of the road and pointing in the direction stated in the geography and the blocking, never across the centre line unless the shot says so.",
+      "when": { "shotTypes": ["vehicle"], "keywords": ["car", "vehicle", "convertible", "truck", "van", "auto", "supercar", "road"] }
+    },
+    {
+      "id": "vehicle_physics",
+      "check": "Vehicles obey physics: all wheels touch the ground unless a fall is described, no smoke, dust or exhaust unless described, doors stay as stated.",
+      "when": { "shotTypes": ["vehicle"], "keywords": ["car", "vehicle", "convertible", "truck", "van", "auto", "supercar"] }
+    },
+    {
+      "id": "blocking_sides",
+      "check": "People and key objects stand on the screen side (viewer's left, centre or right) and at the depth given in the blocking.",
+      "when": { "hasBlocking": true, "targets": ["keyframe", "clip"] }
+    },
+    {
+      "id": "motion_plausible",
+      "check": "Motion is physically plausible: people move forwards, nothing appears, vanishes, morphs, duplicates or reverses, and held objects stay in the same hand.",
+      "when": { "targets": ["clip"] }
+    },
+    {
+      "id": "camera_physical",
+      "check": "The camera moves as a physical camera would (no optical zoom, no cut or jump inside the clip, no slow-down freezing at the end).",
+      "when": { "targets": ["clip"] }
+    },
+    {
+      "id": "cut_continuity",
+      "check": "Across the cut, screen side, facing direction, held objects, vehicle position and the state of doors and props match.",
+      "when": { "targets": ["cut"] }
+    }
+  ]
+}

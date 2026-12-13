@@ -1,0 +1,18 @@
+{
+  "manifest_version": "0.3",
+  "name": "fisvideo-creator",
+  "display_name": "FisVideoCreator",
+  "version": "0.2.0",
+  "description": "Orchestratore personale per video AI multi-scena: elements in SQLite, generazione via fal.",
+  "author": { "name": "Christian" },
+  "server": {
+    "type": "binary",
+    "entry_point": "start.sh",
+    "mcp_config": {
+      "command": "/bin/zsh",
+      "args": ["${__dirname}/start.sh"],
+      "env": {}
+    }
+  },
+  "compatibility": { "platforms": ["darwin"] }
+}
