@@ -28,6 +28,8 @@ import type {
 const now = () => new Date().toISOString();
 
 export interface ElementInput {
+  /** Progetto proprietario; null o assente = libreria. */
+  projectId?: string | null;
   handle: string;
   name: string;
   kind: ElementKind;
@@ -55,6 +57,7 @@ export interface SceneInput {
   screenDirection?: ScreenDirection | null;
   blocking?: Blocking | null;
   acting?: string;
+  useGeography?: boolean;
 }
 
 export interface ReviewFilter {
@@ -100,6 +103,7 @@ export interface GenerationFilter {
 
 interface ElementRow {
   id: string;
+  project_id: string | null;
   handle: string;
   name: string;
   kind: ElementKind;
@@ -146,6 +150,7 @@ interface ProjectRow {
   folder: string | null;
   geography: string;
   invariants_json: string;
+  scene_budget_usd: number | null;
   created_at: string;
 }
 interface SceneRow {
@@ -172,12 +177,13 @@ interface SceneRow {
   screen_direction: ScreenDirection | null;
   blocking_json: string | null;
   acting: string;
+  use_geography: number;
 }
 interface ReviewRow {
   id: string;
   project_id: string;
   scene_id: string | null;
-  asset_id: string;
+  asset_id: string | null;
   related_asset_id: string | null;
   batch_id: string;
   target: ReviewTarget;
@@ -231,7 +237,8 @@ export class Repository {
   // ───────────────────────── Elements ─────────────────────────
 
   upsertElement(input: ElementInput): Element {
-    const existing = this.db.prepare("SELECT * FROM elements WHERE handle = ?").get(input.handle) as ElementRow | undefined;
+    const projectId = input.projectId ?? null;
+    const existing = this.elementRow(input.handle, projectId);
     const ts = now();
     let id: string;
     if (existing) {
@@ -251,12 +258,46 @@ export class Repository {
       id = randomUUID();
       this.db
         .prepare(
-          "INSERT INTO elements (id, handle, name, kind, description, voice_id, rules_json, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)",
+          "INSERT INTO elements (id, project_id, handle, name, kind, description, voice_id, rules_json, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
         )
-        .run(id, input.handle, input.name, input.kind, input.description, input.voiceId ?? null, JSON.stringify(input.rules ?? []), ts, ts);
+        .run(id, projectId, input.handle, input.name, input.kind, input.description, input.voiceId ?? null, JSON.stringify(input.rules ?? []), ts, ts);
     }
     if (input.images) this.replaceImages(id, input.images);
-    return this.getElementByHandle(input.handle)!;
+    return this.getElementById(id)!;
+  }
+
+  private elementRow(handle: string, projectId: string | null): ElementRow | undefined {
+    return (
+      projectId === null
+        ? this.db.prepare("SELECT * FROM elements WHERE handle = ? AND project_id IS NULL").get(handle)
+        : this.db.prepare("SELECT * FROM elements WHERE handle = ? AND project_id = ?").get(handle, projectId)
+    ) as ElementRow | undefined;
+  }
+
+  /** Copia un element (con le sue immagini) in un progetto. Restituisce la copia. */
+  copyElement(elementId: string, toProjectId: string): Element {
+    const src = this.db.prepare("SELECT * FROM elements WHERE id = ?").get(elementId) as ElementRow | undefined;
+    if (!src) throw new Error(`Element non trovato: ${elementId}`);
+    if (this.elementRow(src.handle, toProjectId)) throw new Error(`@${src.handle} esiste già nel progetto.`);
+    const id = randomUUID();
+    const ts = now();
+    this.db.transaction(() => {
+      this.db
+        .prepare(
+          "INSERT INTO elements (id, project_id, handle, name, kind, description, voice_id, rules_json, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+        )
+        .run(id, toProjectId, src.handle, src.name, src.kind, src.description, src.voice_id, src.rules_json, ts, ts);
+      for (const img of this.db.prepare("SELECT * FROM element_images WHERE element_id = ? ORDER BY position").all(elementId) as ImageRow[]) {
+        this.db
+          .prepare("INSERT INTO element_images (id, element_id, url, local_path, hosted_url, role, position, asset_id) VALUES (?,?,?,?,?,?,?,?)")
+          .run(randomUUID(), id, img.url, img.local_path, img.hosted_url, img.role, img.position, img.asset_id);
+      }
+    })();
+    return this.getElementById(id)!;
+  }
+
+  deleteElement(elementId: string): boolean {
+    return this.db.prepare("DELETE FROM elements WHERE id = ?").run(elementId).changes > 0;
   }
 
   private replaceImages(elementId: string, images: NonNullable<ElementInput["images"]>): void {
@@ -285,18 +326,49 @@ export class Repository {
     })();
   }
 
-  getElementByHandle(handle: string): Element | null {
-    const row = this.db.prepare("SELECT * FROM elements WHERE handle = ?").get(handle) as ElementRow | undefined;
+  /** Element di un progetto (projectId) o della libreria (null). */
+  getElementByHandle(handle: string, projectId: string | null): Element | null {
+    const row = this.elementRow(handle, projectId);
     return row ? this.hydrateElement(row) : null;
   }
 
-  listElements(kind?: ElementKind): Element[] {
-    const rows = (
-      kind
-        ? this.db.prepare("SELECT * FROM elements WHERE kind = ? ORDER BY handle").all(kind)
-        : this.db.prepare("SELECT * FROM elements ORDER BY handle").all()
-    ) as ElementRow[];
+  getElementById(id: string): Element | null {
+    const row = this.db.prepare("SELECT * FROM elements WHERE id = ?").get(id) as ElementRow | undefined;
+    return row ? this.hydrateElement(row) : null;
+  }
+
+  /** Element dell'immagine indicata. */
+  getElementByImage(imageId: string): Element | null {
+    const row = this.db
+      .prepare("SELECT e.* FROM elements e JOIN element_images i ON i.element_id = e.id WHERE i.id = ?")
+      .get(imageId) as ElementRow | undefined;
+    return row ? this.hydrateElement(row) : null;
+  }
+
+  /**
+   * projectId: stringa = element di quel progetto; null = libreria; undefined = tutti.
+   */
+  listElements(filter: { projectId?: string | null; kind?: ElementKind } = {}): Element[] {
+    const where: string[] = [];
+    const args: unknown[] = [];
+    if (filter.projectId === null) where.push("project_id IS NULL");
+    else if (filter.projectId !== undefined) {
+      where.push("project_id = ?");
+      args.push(filter.projectId);
+    }
+    if (filter.kind) {
+      where.push("kind = ?");
+      args.push(filter.kind);
+    }
+    const rows = this.db
+      .prepare(`SELECT * FROM elements${where.length ? " WHERE " + where.join(" AND ") : ""} ORDER BY handle, project_id`)
+      .all(...args) as ElementRow[];
     return rows.map((r) => this.hydrateElement(r));
+  }
+
+  /** Quante righe di element_images usano questo file (per non cancellare file condivisi). */
+  countImagesWithPath(localPath: string): number {
+    return (this.db.prepare("SELECT COUNT(*) AS n FROM element_images WHERE local_path = ?").get(localPath) as { n: number }).n;
   }
 
   setElementImageLocal(imageId: string, localPath: string): void {
@@ -328,6 +400,7 @@ export class Repository {
     );
     return {
       id: row.id,
+      projectId: row.project_id ?? null,
       handle: row.handle,
       name: row.name,
       kind: row.kind,
@@ -348,11 +421,12 @@ export class Repository {
     aspectRatio?: string;
     styleNote?: string;
     budgetUsd?: number | null;
+    sceneBudgetUsd?: number | null;
   }): Project {
     const id = randomUUID();
     this.db
       .prepare(
-        "INSERT INTO projects (id, name, brief, aspect_ratio, style_note, budget_usd, created_at) VALUES (?,?,?,?,?,?,?)",
+        "INSERT INTO projects (id, name, brief, aspect_ratio, style_note, budget_usd, scene_budget_usd, created_at) VALUES (?,?,?,?,?,?,?,?)",
       )
       .run(
         id,
@@ -361,6 +435,7 @@ export class Repository {
         input.aspectRatio ?? "16:9",
         input.styleNote ?? "",
         input.budgetUsd ?? null,
+        input.sceneBudgetUsd ?? null,
         now(),
       );
     return this.getProject(id)!;
@@ -379,14 +454,26 @@ export class Repository {
 
   updateProject(
     id: string,
-    patch: Partial<Pick<Project, "name" | "brief" | "aspectRatio" | "styleNote" | "budgetUsd" | "geography" | "invariants">>,
+    patch: Partial<Pick<Project, "name" | "brief" | "aspectRatio" | "styleNote" | "budgetUsd" | "sceneBudgetUsd" | "geography" | "invariants">>,
   ): Project {
     const p = this.getProject(id);
     if (!p) throw new Error(`Progetto non trovato: ${id}`);
     const next = { ...p, ...patch };
     this.db
-      .prepare("UPDATE projects SET name=?, brief=?, aspect_ratio=?, style_note=?, budget_usd=?, geography=?, invariants_json=? WHERE id=?")
-      .run(next.name, next.brief, next.aspectRatio, next.styleNote, next.budgetUsd, next.geography, JSON.stringify(next.invariants ?? []), id);
+      .prepare(
+        "UPDATE projects SET name=?, brief=?, aspect_ratio=?, style_note=?, budget_usd=?, scene_budget_usd=?, geography=?, invariants_json=? WHERE id=?",
+      )
+      .run(
+        next.name,
+        next.brief,
+        next.aspectRatio,
+        next.styleNote,
+        next.budgetUsd,
+        next.sceneBudgetUsd,
+        next.geography,
+        JSON.stringify(next.invariants ?? []),
+        id,
+      );
     return this.getProject(id)!;
   }
 
@@ -401,6 +488,7 @@ export class Repository {
       folder: r.folder,
       geography: r.geography ?? "",
       invariants: parseJson<string[]>(r.invariants_json, []),
+      sceneBudgetUsd: r.scene_budget_usd ?? null,
       createdAt: r.created_at,
     };
   }
@@ -418,8 +506,9 @@ export class Repository {
         this.db
           .prepare(
             `INSERT INTO scenes (id, project_id, position, title, duration_s, visual_prompt, motion_prompt, camera, voiceover, sfx,
-               shot_type, action_start, action_end, continuity_json, must_not_json, transition, screen_direction, blocking_json, acting)
-             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+               shot_type, action_start, action_end, continuity_json, must_not_json, transition, screen_direction, blocking_json, acting,
+               use_geography)
+             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
           )
           .run(
             randomUUID(),
@@ -441,6 +530,7 @@ export class Repository {
             s.screenDirection ?? null,
             s.blocking ? JSON.stringify(s.blocking) : null,
             s.acting ?? "",
+            s.useGeography === false ? 0 : 1,
           );
       });
     })();
@@ -473,7 +563,7 @@ export class Repository {
       .prepare(
         `UPDATE scenes SET title=?, duration_s=?, visual_prompt=?, motion_prompt=?, camera=?, voiceover=?, sfx=?,
            shot_type=?, action_start=?, action_end=?, continuity_json=?, must_not_json=?, transition=?, screen_direction=?,
-           blocking_json=?, acting=? WHERE id=?`,
+           blocking_json=?, acting=?, use_geography=? WHERE id=?`,
       )
       .run(
         patch.title ?? row.title,
@@ -492,6 +582,7 @@ export class Repository {
         patch.screenDirection !== undefined ? patch.screenDirection : row.screen_direction,
         patch.blocking !== undefined ? (patch.blocking ? JSON.stringify(patch.blocking) : null) : row.blocking_json,
         patch.acting ?? row.acting,
+        patch.useGeography !== undefined ? (patch.useGeography ? 1 : 0) : row.use_geography,
         id,
       );
     return this.getScene(id)!;
@@ -539,6 +630,7 @@ export class Repository {
       screenDirection: r.screen_direction ?? null,
       blocking: parseJson<Blocking | null>(r.blocking_json, null),
       acting: r.acting ?? "",
+      useGeography: r.use_geography !== 0,
       status,
     };
   }
@@ -635,6 +727,23 @@ export class Repository {
       )
       .get(projectId, projectId) as { total: number };
     return Math.round(row.total * 10000) / 10000;
+  }
+
+  /** Spesa di una scena: generazioni riuscite o in corso e controlli di qualità. */
+  sceneSpentUsd(sceneId: string): number {
+    const row = this.db
+      .prepare(
+        `SELECT
+           (SELECT COALESCE(SUM(cost_usd), 0) FROM generations WHERE scene_id = ? AND status != 'failed') +
+           (SELECT COALESCE(SUM(cost_usd), 0) FROM reviews WHERE scene_id = ? AND status != 'failed') AS total`,
+      )
+      .get(sceneId, sceneId) as { total: number };
+    return Math.round(row.total * 10000) / 10000;
+  }
+
+  /** Deroghe registrate nel progetto (approvazioni contro il parere dei giudici). */
+  countOverrides(projectId: string): number {
+    return (this.db.prepare("SELECT COUNT(*) AS n FROM reviews WHERE project_id = ? AND judge_id = 'override'").get(projectId) as { n: number }).n;
   }
 
   // ───────────────────────── Controlli di qualità ─────────────────────────
@@ -900,7 +1009,7 @@ function mapReview(r: ReviewRow): Review {
     id: r.id,
     projectId: r.project_id,
     sceneId: r.scene_id,
-    assetId: r.asset_id,
+    assetId: r.asset_id ?? "",
     relatedAssetId: r.related_asset_id,
     batchId: r.batch_id,
     target: r.target,

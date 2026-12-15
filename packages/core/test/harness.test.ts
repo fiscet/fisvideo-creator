@@ -8,6 +8,7 @@ import { makeStudio } from "./helpers.js";
 const base: Scene = {
   id: "x",
   projectId: "p",
+  useGeography: true,
   position: 1,
   title: "t",
   durationS: 5,
@@ -152,13 +153,15 @@ describe("blocking, recitazione e nuove regole", () => {
     expect(provider.submissions.at(-1)!.request.prompt).toContain("In frame only: Mila, Nuvi grande");
     const done = (await studio.refresh({ ids: [kf!.id] }))[0]!;
     studio.approve(scenes[0]!.id, "keyframe", done.id);
-    await studio.generate(scenes[0]!.id, "clip", { allowUncheckedStart: true });
+    await studio.generate(scenes[0]!.id, "clip", { model: "h3-max-i2v-480p", allowUncheckedStart: true });
     const p = provider.submissions.at(-1)!.request.prompt!;
-    expect(p).toContain("Blocking in viewer coordinates (camera from the meadow edge)");
-    expect(p).toContain("Mila viewer-left, near, standing");
-    expect(p).toContain("At the end of the shot: Mila viewer-left, near, holding Nuvi's mane");
-    expect(p).toContain("Acting task");
-    expect(p).toContain("Restrictions: no on-screen text");
+    // la clip parte dal keyframe: posizioni e geografia sono già nel primo frame, nel prompt solo il movimento
+    expect(p).toMatch(/^Start exactly from the given first frame/);
+    expect(p).toContain("Only Mila, Nuvi grande appear.");
+    expect(p).toContain("Performance: Mila wants Nuvi to trust her");
+    expect(p).toContain("No on-screen text or logos.");
+    expect(p).not.toContain("Blocking in viewer coordinates");
+    expect(p.length).toBeLessThanOrEqual(1500);
   });
 
   it("i giudici controllano il prodotto e il giudice di immagini riceve anche la sua immagine di riferimento", async () => {
@@ -199,13 +202,24 @@ describe("prompt compilati dalla specifica", () => {
     expect(kfPrompt).toContain("Location geography");
     const done = (await studio.refresh({ ids: [kf!.id] }))[0]!;
     studio.approve(scenes[1]!.id, "keyframe", done.id);
-    await studio.generate(scenes[1]!.id, "clip", { allowUncheckedStart: true });
+    await studio.generate(scenes[1]!.id, "clip", { model: "h3-max-i2v-480p", allowUncheckedStart: true });
     const p = provider.submissions.at(-1)!.request.prompt!;
-    expect(p).toContain("Shot starts: Mila davanti a Nuvi");
-    expect(p).toContain("Shot ends: Mila abbracciata a Nuvi");
-    expect(p).toContain("- mila.mani: libere -> attorno al collo di Nuvi");
-    expect(p).toContain("Everything else stays exactly as it is");
-    expect(p).toContain("- nuvi.posizione: a destra di Mila");
+    expect(p).toContain("By the end of the shot: Mila abbracciata a Nuvi");
+    expect(p).not.toContain("Everything else stays");
+    expect(p).not.toContain("Location geography");
+    expect(p).not.toContain("Hard rules");
+  });
+
+  it("una scena in un altro luogo non riceve geografia né regole fisse del progetto", async () => {
+    const { studio, provider, scenes, project } = await setup();
+    studio.updateProject(project.id, { invariants: ["The car stops in the right-hand lane."] });
+    studio.updateScene(scenes[1]!.id, { useGeography: false });
+    await studio.generate(scenes[1]!.id, "keyframe");
+    const kfPrompt = provider.submissions.at(-1)!.request.prompt!;
+    expect(kfPrompt).not.toContain("Location geography");
+    expect(kfPrompt).not.toContain("right-hand lane");
+    const checks = studio.listRules(project.id, { sceneId: scenes[1]!.id, target: "keyframe" }).checks as string[];
+    expect(checks.some((c) => c.includes("right-hand lane"))).toBe(false);
   });
 
   it("con un prompt troppo lungo toglie prima le sezioni meno importanti", () => {
@@ -305,7 +319,7 @@ describe("giudici", () => {
     expect(() => studio.approve(scenes[0]!.id, "keyframe", done.id)).toThrowError(StudioError);
     expect(() => studio.approve(scenes[0]!.id, "keyframe", done.id)).toThrowError(/bocciato/);
 
-    studio.approve(scenes[0]!.id, "keyframe", done.id, { overrideReason: "Christian accetta il difetto" });
+    studio.approve(scenes[0]!.id, "keyframe", done.id, { overrideReason: "Christian accetta il difetto", userApproval: "ok, va bene così" });
     expect(studio.qaStatus(done.assetId!).verdict).toBe("overridden");
     // la spesa include il controllo
     expect(studio.getProjectSummary(project.id).spentUsd).toBeCloseTo(studio.models.get(studio.models.config.defaults.keyframe).pricing.usd + 0.012, 4);

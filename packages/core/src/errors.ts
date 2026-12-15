@@ -10,8 +10,16 @@ export type StudioErrorCode =
   | "qa_failed"
   /** L'asset non ha ancora un controllo QA passato. */
   | "qa_required"
+  /** Un prodotto cambia stato nella clip ma il modello lo vede solo nel primo frame. */
+  | "reference_required"
   /** Alcune varianti sono partite, poi il provider ha rifiutato le altre. */
-  | "partial_submit";
+  | "partial_submit"
+  /** Deroghe, aumenti di budget e superamenti di spesa li decide solo l'utente (parole testuali in userApproval). */
+  | "user_approval_required"
+  /** Prima clip con un modello nel progetto: una sola prova alla volta, finché l'utente non ne approva una. */
+  | "pilot_required"
+  /** La scena ha raggiunto il suo tetto di spesa: ripensa l'inquadratura invece di rigenerarla. */
+  | "scene_budget_exceeded";
 
 /** Errore "atteso": il messaggio è pensato per essere letto da una persona o da un assistente. */
 export class StudioError extends Error {

@@ -48,9 +48,9 @@ const GenOptions = {
   quality: z.enum(["draft", "final"]).optional().describe("Solo clip: draft = modello economico, final = modello di qualità."),
   count: z.number().int().min(1).max(4).optional().describe("Numero di varianti da generare (default 1)."),
   voice: z.string().optional().describe("Solo voiceover: voce da usare."),
-  referenceAssetIds: z.array(z.string()).optional().describe("Keyframe: asset immagine aggiuntivi. Seedance 2.5 reference-to-video: asset immagine, video o audio da usare come riferimenti multimodali."),
+  referenceAssetIds: z.array(z.string()).optional().describe("Keyframe: asset immagine aggiuntivi. Modelli reference-to-video (solo su scelta dell'utente): asset immagine, video o audio come riferimenti."),
   startAssetId: z.string().optional().describe("Solo clip: asset immagine di partenza, al posto del keyframe approvato."),
-  endAssetId: z.string().optional().describe("Solo clip: asset immagine dell'ultimo frame (modelli con frame finale, es. h3-max-i2v, kling-v3-pro-i2v)."),
+  endAssetId: z.string().optional().describe("Solo clip: asset immagine dell'ultimo frame (modelli con frame finale, es. happy-wan-i2v, h3-max-i2v). Obbligatorio quando un prodotto cambia stato. Funziona per piccoli spostamenti: per azioni grandi dividi la scena in inquadrature più brevi."),
   chainFromPrevious: z
     .boolean()
     .optional()
@@ -59,18 +59,24 @@ const GenOptions = {
     .boolean()
     .optional()
     .describe("Solo clip: consente esplicitamente di partire da un'immagine senza QA passato. Usare solo per prove o reference già verificate fuori dal sistema."),
+  allowNoProductReference: z
+    .boolean()
+    .optional()
+    .describe("Solo clip: consente un modello senza riferimenti e senza ultimo frame anche se un prodotto cambia stato nella scena. Solo per prove esplicite: il modello inventerà le parti del prodotto che non vede nel primo frame."),
 };
 
 /** Istruzioni di lavoro inviate al client: il metodo che evita di spendere per clip sbagliate. */
 const INSTRUCTIONS = `FisVideoCreator produce video multi-scena. Metodo obbligatorio, in quest'ordine:
-1. Leggi la bibbia (get_bible) e scrivi lì ogni decisione (update_bible).
-2. Imposta la geografia della location con update_project (lato di guida, corsie, senso di marcia, pendenza, curve, punti di riferimento, dove si ferma chi) e le regole fisse del progetto (invariants) che devono valere in ogni inquadratura: corsia, lato della sosta, orientamento. Le regole di un oggetto o personaggio che valgono in ogni progetto (lato del volante di un'auto, lato della tracolla di una borsa) vanno nell'element (upsert_element con rules), e ogni element ricorrente ha viste dai lati che le scene inquadrano: assegna imageRoles come front, rear, side_right, interior o detail quando disponibili. Le regole di casa valide per ogni video sono in config/rules.json. list_rules mostra tutto e, per una scena, i controlli obbligatori che i giudici faranno uno per uno: una regola violata boccia. Nel controllo a vista verificali sempre anche tu.
-3. Scrivi la scaletta con save_storyboard compilando per ogni scena: shotType, actionStart, actionEnd, continuity (stato a FINE inquadratura: posizioni, orientamento, portiere, oggetti in mano), mustNot, transition, screenDirection, camera, blocking (lato di schermo dello spettatore, profondità, postura, cosa tiene, all'inizio e alla fine; obbligatorio con 2+ personaggi o un oggetto chiave) e acting (compito d'attore: obiettivo e tattica, lo sguardo come azione, mai aggettivi di emozione). Una o due azioni per clip. Il video si apre dentro l'azione, mai su un arrivo calmo. Camera come movimento (push-in, dolly), mai zoom né nomi di attrezzatura; in 9:16 profondità invece di movimenti laterali.
-4. Correggi gli errori e valuta gli avvisi di review_storyboard prima di generare. Poi storyboard_grid (una sola immagine) per far approvare all'utente la sequenza prima dei keyframe.
-5. Keyframe: generate → analyze sul keyframe → approva solo se il verdetto è pass (overrideReason solo se l'utente accetta il difetto).
-6. Clip: prima in bozza (quality draft), poi final; usa chainFromPrevious per le transizioni continue e endAssetId quando l'ultimo frame è critico. La clip deve partire da un keyframe con QA passato; per chainFromPrevious anche la clip precedente deve avere QA passato. analyze su ogni clip: guarda il foglio provini restituito e confrontalo con l'esito dei giudici prima di approvare.
-7. Dopo aver approvato due clip consecutive, check_cut sul taglio.
-Non mostrare all'utente risultati non controllati. I giudici sbagliano: controlla sempre anche tu il foglio provini.`;
+1. Leggi la bibbia (get_bible). Ogni decisione dell'utente diventa una regola nella sezione giusta (update_bible): niente diario né storico, la bibbia dice com'è il film, non come ci si è arrivati.
+2. Elements: appartengono al progetto (upsert_element con projectId, list_elements con projectId; copy_element per riusarne uno). Prima di generare controlla che ogni immagine di riferimento rispetti le regole dell'element: un riferimento che le contraddice vince sempre sul testo (es. occhiali in testa nella scheda = doppi occhiali nelle clip).
+3. Geografia del luogo e regole fisse (invariants) con update_project. Valgono per le scene con useGeography true; una scena in un altro luogo ha useGeography false.
+4. Scaletta (save_storyboard): una sola azione per clip. Un'azione complessa (un'auto che parte mentre qualcuno afferra un oggetto) si divide in 2-3 inquadrature brevi con stacco sull'azione: nessun modello la regge in una ripresa unica. motionPrompt descrive solo ciò che si muove, in poche righe; le regole di movimento della scena (l'auto va solo avanti, nessuno entra in campo) vanno in mustNot. Correggi gli errori di review_storyboard; storyboard_grid per far approvare la sequenza all'utente.
+5. Keyframe: generate → analyze → guarda tu l'immagine ingrandita (lato di guida, stemmi, oggetti doppi, scala, corsia) → mostrala all'utente. Approva solo con verdetto pass; una deroga (overrideReason) vale solo con le parole testuali dell'utente in userApproval.
+6. Clip: il default è image-to-video, con il keyframe approvato come primo frame bloccato. I modelli reference-to-video ricompongono la scena: solo se l'utente li sceglie. Se un prodotto cambia stato serve endAssetId (ultimo frame corretto) e uno spostamento piccolo. Il prompt della clip è corto per costruzione (massimo 1.500 caratteri): non aggiungere regole.
+7. Prova pilota: con un modello mai approvato nel progetto si genera UNA clip, la si controlla (analyze + foglio provini guardato da te) e la si fa vedere all'utente. Solo dopo la sua approvazione si generano le altre.
+8. Spesa: budget e tetto per scena li alza solo l'utente (userApproval). Se una scena raggiunge il tetto, non rigenerare: ripensa l'inquadratura e chiedi.
+9. Dopo due clip consecutive approvate, check_cut sul taglio.
+Non mostrare all'utente risultati non controllati. I giudici sbagliano in entrambe le direzioni: ogni loro segnalazione su una regola fissa va verificata a vista, non liquidata.`;
 
 /** Vista compatta di una generazione (senza parametri e prompt completi). */
 const compactGen = (g: Generation) => ({
@@ -114,24 +120,43 @@ async function viewFile(absPath: string, mimeType: string, caption: string): Pro
 }
 
 export function buildServer(studio: Studio): McpServer {
-  const server = new McpServer({ name: "fisvideo-creator", version: "0.2.0" }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: "fisvideo-creator", version: "0.3.0" }, { instructions: INSTRUCTIONS });
 
   // ───────── Elements ─────────
   server.registerTool(
     "list_elements",
-    { description: "Elenca gli elements (personaggi, oggetti, ambienti) con descrizione e immagini. Nei prompt si citano con @handle.", inputSchema: z.object({ kind: z.enum(["character", "prop", "environment", "voice", "style"]).optional() }) },
-    ({ kind }) => run(() => json(studio.listElements(kind))),
+    {
+      description:
+        "Elenca gli elements (personaggi, oggetti, ambienti) di un progetto, o senza projectId quelli della libreria. Ogni progetto ha le sue copie: modificarle non tocca gli altri progetti. Nei prompt si citano con @handle; un @handle che il progetto non ha viene copiato dalla libreria al primo uso.",
+      inputSchema: z.object({
+        projectId: z.string().optional().describe("Progetto. Se omesso: la libreria."),
+        kind: z.enum(["character", "prop", "environment", "voice", "style"]).optional(),
+      }),
+    },
+    ({ kind, projectId }) => run(() => json(studio.listElements(kind, projectId))),
   );
   server.registerTool(
     "get_element",
-    { description: "Dettaglio di un element, con la descrizione completa e le regole (\"Never: ...\").", inputSchema: z.object({ handle: z.string() }) },
-    ({ handle }) => run(() => json(studio.getElement(handle))),
+    {
+      description: "Dettaglio di un element del progetto (o della libreria senza projectId), con descrizione, regole e immagini.",
+      inputSchema: z.object({ handle: z.string(), projectId: z.string().optional() }),
+    },
+    ({ handle, projectId }) => run(() => json(studio.getElement(handle, projectId))),
+  );
+  server.registerTool(
+    "copy_element",
+    {
+      description: "Copia un element (con le immagini) nel progetto: dalla libreria, o da un altro progetto con fromProjectId.",
+      inputSchema: z.object({ handle: z.string(), toProjectId: z.string(), fromProjectId: z.string().optional() }),
+    },
+    ({ handle, toProjectId, fromProjectId }) => run(() => json(studio.copyElement(handle, toProjectId, fromProjectId))),
   );
   server.registerTool(
     "upsert_element",
     {
       description: "Crea o aggiorna un element. Le immagini sono URL pubblici; con cache_element_images vengono scaricate in locale. imageRoles assegna viste semantiche per la selezione automatica delle reference in base allo shot.",
       inputSchema: z.object({
+        projectId: z.string().optional().describe("Progetto a cui appartiene l'element. Se omesso l'element va in libreria (modello da copiare nei progetti)."),
         handle: z.string().describe("Minuscolo, con trattini, es. nuvi-grande"),
         name: z.string(),
         kind: z.enum(["character", "prop", "environment", "voice", "style"]),
@@ -141,7 +166,7 @@ export function buildServer(studio: Studio): McpServer {
           .array(z.string())
           .optional()
           .describe(
-            "Regole fisse dell'element, valide in ogni progetto, in inglese e verificabili a vista (es. per un'auto 'Left-hand drive: the steering wheel is on the LEFT seat'). Entrano nei prompt e i giudici le controllano. Se omesse restano quelle salvate.",
+            "Regole fisse dell'element, in inglese e verificabili a vista (es. per un'auto 'Left-hand drive: the steering wheel is on the LEFT seat'). Entrano nei prompt e i giudici le controllano. Se omesse restano quelle salvate.",
           ),
         imageUrls: z.array(z.string()).optional(),
         imageRoles: z.array(ReferenceRoleSchema).optional().describe("Ruoli delle immagini nello stesso ordine di imageUrls, per esempio front, side_right, interior o detail."),
@@ -151,6 +176,7 @@ export function buildServer(studio: Studio): McpServer {
       run(() =>
         json(
           studio.upsertElement({
+            projectId: a.projectId ?? null,
             handle: a.handle,
             name: a.name,
             kind: a.kind,
@@ -177,8 +203,11 @@ export function buildServer(studio: Studio): McpServer {
   );
   server.registerTool(
     "import_seed_elements",
-    { description: "Importa gli elements da seed/elements.json (idempotente).", inputSchema: z.object({}) },
-    () => run(async () => json(await studio.importElements())),
+    {
+      description: "Importa gli elements da seed/elements.json (idempotente): in libreria, o direttamente nel progetto indicato.",
+      inputSchema: z.object({ projectId: z.string().optional() }),
+    },
+    ({ projectId }) => run(async () => json(await studio.importElements(undefined, projectId))),
   );
   server.registerTool(
     "cache_element_images",
@@ -222,9 +251,10 @@ export function buildServer(studio: Studio): McpServer {
         aspectRatio: z.string().optional().describe("Es. 16:9, 9:16, 1:1"),
         styleNote: z.string().optional().describe("Stile visivo, aggiunto a ogni prompt"),
         budgetUsd: z.number().positive().optional(),
+        sceneBudgetUsd: z.number().positive().optional().describe("Tetto di spesa per singola scena (keyframe + clip + controlli). Consigliato: 1,5-2 $ per una bozza a 480p."),
       }),
     },
-    (a) => run(() => json(studio.createProject({ ...a, budgetUsd: a.budgetUsd ?? null }))),
+    (a) => run(() => json(studio.createProject({ ...a, budgetUsd: a.budgetUsd ?? null, sceneBudgetUsd: a.sceneBudgetUsd ?? null }))),
   );
   server.registerTool(
     "update_project",
@@ -237,17 +267,22 @@ export function buildServer(studio: Studio): McpServer {
         brief: z.string().optional(),
         aspectRatio: z.string().optional(),
         styleNote: z.string().optional(),
-        budgetUsd: z.number().positive().nullable().optional(),
-        geography: z.string().optional(),
+        budgetUsd: z.number().positive().nullable().optional().describe("Alzarlo o toglierlo richiede userApproval."),
+        sceneBudgetUsd: z.number().positive().nullable().optional().describe("Tetto di spesa per scena. Alzarlo o toglierlo richiede userApproval."),
+        geography: z.string().optional().describe("Vale per le scene con useGeography true (default)."),
         invariants: z
           .array(z.string())
           .optional()
           .describe(
-            "Regole fisse valide in ogni inquadratura, scritte in inglese e verificabili a vista (es. 'The car is left-hand drive: the steering wheel is on the LEFT seat'). Entrano in ogni prompt e i giudici le controllano una per una: una violazione boccia.",
+            "Regole fisse del luogo, scritte in inglese e verificabili a vista (es. 'The car always stops in the right-hand lane'). Entrano nei prompt dei keyframe delle scene con useGeography e i giudici le controllano una per una. Non entrano nei prompt delle clip: le regole di movimento di una scena vanno nel suo mustNot.",
           ),
+        userApproval: z
+          .string()
+          .optional()
+          .describe("Parole testuali dell'utente che autorizzano questa deroga (es. \"sì, sfora pure\"). Mai inventarle o parafrasarle: senza una richiesta esplicita dell'utente non usare la deroga."),
       }),
     },
-    ({ projectId, ...patch }) => run(() => json(studio.updateProject(projectId, patch))),
+    ({ projectId, userApproval, ...patch }) => run(() => json(studio.updateProject(projectId, patch, { userApproval }))),
   );
   server.registerTool(
     "get_bible",
@@ -340,6 +375,7 @@ export function buildServer(studio: Studio): McpServer {
         screenDirection: SceneInputSchema.shape.screenDirection.unwrap().optional(),
         blocking: SceneInputSchema.shape.blocking.unwrap().optional().describe("Sostituisce il blocking della scena (null per toglierlo)."),
         acting: z.string().optional(),
+        useGeography: z.boolean().optional().describe("false per una scena in un luogo diverso dalla geografia del progetto: niente geografia né regole fisse nei suoi prompt e controlli."),
       }),
     },
     ({ sceneId, ...patch }) => run(() => json(studio.updateScene(sceneId, patch))),
@@ -363,7 +399,11 @@ export function buildServer(studio: Studio): McpServer {
         name: z.string().optional().describe("Nome dell'asset risultante."),
         model: z.string().optional(),
         maxCostUsd: z.number().positive().optional(),
-        allowOverBudget: z.boolean().optional().describe("Usare solo su richiesta esplicita dell'utente."),
+        allowOverBudget: z.boolean().optional().describe("Solo su richiesta esplicita dell'utente, con userApproval."),
+        userApproval: z
+          .string()
+          .optional()
+          .describe("Parole testuali dell'utente che autorizzano questa deroga (es. \"sì, sfora pure\"). Mai inventarle o parafrasarle: senza una richiesta esplicita dell'utente non usare la deroga."),
       }),
     },
     ({ projectId, ...input }) => run(async () => json((await studio.generateImage(projectId, input)).map(compactGen))),
@@ -380,13 +420,17 @@ export function buildServer(studio: Studio): McpServer {
     "generate",
     {
       description:
-        "Invia una generazione (keyframe, clip, voiceover o sfx) e restituisce subito gli id: il lavoro prosegue in background. Controlla con check_generations. Rispetta il budget del progetto e maxCostUsd.",
+        "Invia una generazione (keyframe, clip, voiceover o sfx) e restituisce subito gli id: il lavoro prosegue in background. Controlla con check_generations. Rispetta il budget del progetto, il tetto per scena e maxCostUsd. Clip: il default è image-to-video (il keyframe approvato è il primo frame, bloccato); con un modello mai approvato nel progetto si fa una sola prova alla volta finché l'utente non ne approva una.",
       inputSchema: z.object({
         sceneId: z.string(),
         stage: StageSchema,
         ...GenOptions,
         maxCostUsd: z.number().positive().optional().describe("Tetto di spesa per questa chiamata."),
-        allowOverBudget: z.boolean().optional().describe("Consente di superare il budget del progetto. Usare solo su richiesta esplicita dell'utente."),
+        allowOverBudget: z.boolean().optional().describe("Consente di superare il budget del progetto o il tetto della scena. Solo su richiesta esplicita dell'utente, con userApproval."),
+        userApproval: z
+          .string()
+          .optional()
+          .describe("Parole testuali dell'utente che autorizzano questa deroga (es. \"sì, sfora pure\"). Mai inventarle o parafrasarle: senza una richiesta esplicita dell'utente non usare la deroga."),
       }),
     },
     ({ sceneId, stage, ...opts }) => run(async () => json((await studio.generate(sceneId, stage, opts)).map(compactGen))),
@@ -414,17 +458,21 @@ export function buildServer(studio: Studio): McpServer {
     "approve",
     {
       description:
-        "Sceglie l'asset di una scena per una fase (keyframe, clip, voiceover, sfx). Accetta un asset generato o caricato, oppure una generazione riuscita. Il keyframe approvato è il punto di partenza della clip. Keyframe e clip bocciati dal controllo di qualità vengono rifiutati: overrideReason solo se l'utente accetta esplicitamente il difetto.",
+        "Sceglie l'asset di una scena per una fase (keyframe, clip, voiceover, sfx). Accetta un asset generato o caricato, oppure una generazione riuscita. Il keyframe approvato è il punto di partenza della clip. Keyframe e clip bocciati dal controllo di qualità vengono rifiutati: la deroga (overrideReason) vale solo con le parole dell'utente in userApproval, dopo che ha visto l'immagine o il foglio provini.",
       inputSchema: z.object({
         sceneId: z.string(),
         stage: StageSchema,
         assetId: z.string().describe("Id dell'asset (o di una generazione riuscita)."),
-        overrideReason: z.string().optional().describe("Deroga motivata a un controllo bocciato. Solo su decisione esplicita dell'utente."),
+        overrideReason: z.string().optional().describe("Deroga motivata a un controllo bocciato. Richiede userApproval."),
+        userApproval: z
+          .string()
+          .optional()
+          .describe("Parole testuali dell'utente che autorizzano questa deroga (es. \"sì, sfora pure\"). Mai inventarle o parafrasarle: senza una richiesta esplicita dell'utente non usare la deroga."),
       }),
     },
-    ({ sceneId, stage, assetId, overrideReason }) =>
+    ({ sceneId, stage, assetId, overrideReason, userApproval }) =>
       run(() => {
-        const scene = studio.approve(sceneId, stage, assetId, { overrideReason });
+        const scene = studio.approve(sceneId, stage, assetId, { overrideReason, userApproval });
         const approvedId = stage === "keyframe" ? scene.approvedKeyframeId : stage === "clip" ? scene.approvedClipId : null;
         const qa = approvedId ? studio.qaStatus(approvedId) : null;
         const warning = qa?.verdict === "none" ? "Approvato senza controllo di qualità: analyze è obbligatorio prima di usarlo come punto di partenza di una clip." : undefined;

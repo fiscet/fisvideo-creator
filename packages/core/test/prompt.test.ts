@@ -3,7 +3,7 @@ import { extractMentions, pickReferences, referenceRolesForScene, renderPrompt }
 import type { Element } from "../src/domain/types.js";
 
 const el = (handle: string, name: string, imgs = 1): Element => ({
-  id: handle, handle, name, kind: "character", description: `${name} rules. Never: legs.`, voiceId: null, rules: [],
+  id: handle, projectId: null, handle, name, kind: "character", description: `${name} rules. Never: legs.`, voiceId: null, rules: [],
   images: Array.from({ length: imgs }, (_, i) => ({ id: `${handle}-${i}`, elementId: handle, url: `https://x/${handle}-${i}.png`, localPath: null, hostedUrl: null, role: i === 0 ? "primary" : "extra", position: i, assetId: null })),
   createdAt: "", updatedAt: "",
 });

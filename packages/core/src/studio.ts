@@ -22,7 +22,7 @@ import type {
   Scene,
   Stage,
 } from "./domain/types.js";
-import { blockingLine, clipSections, fitSections, keyframeSections, reviewStoryboard, shotStates, type DirectionIssue, type ShotState } from "./direction.js";
+import { blockingLine, CLIP_PROMPT_MAX, clipSections, fitSections, keyframeSections, reviewStoryboard, shotStates, type DirectionIssue, type ShotState } from "./direction.js";
 import { buildJudgePrompt, combineVerdicts, parseJudgeOutput, type JudgeContext } from "./qa.js";
 import { contactSheet, extractFrame as ffExtractFrame, requireFfmpeg, sideBySide } from "./frames.js";
 import { StudioError } from "./errors.js";
@@ -31,7 +31,7 @@ import { BIBLE_FILE, defaultBible, getSection, listSections, renderAutoBlock, se
 import { slugify, uniqueBase } from "./util.js";
 import { defaultFetchFile, downloadTo, extFor, mimeFor, type FileFetcher } from "./media.js";
 import { getPath, ModelRegistry, type JudgeConfig, type ModelConfig } from "./models.js";
-import { pickReferences, referenceRolesForScene, renderPrompt, resolveMentions } from "./prompt.js";
+import { extractMentions, pickReferences, referenceRolesForScene, renderPrompt, resolveMentions } from "./prompt.js";
 import type { SceneInput } from "./db/repository.js";
 import { estimateCost, resolveDuration, type GenerationRequest, type MediaProvider } from "./providers/types.js";
 import { StoryboardSchema } from "./storyboard.js";
@@ -69,10 +69,20 @@ export interface GenerateOptions {
    * Da usare solo per prove o reference già verificate fuori dal sistema.
    */
   allowUncheckedStart?: boolean;
+  /**
+   * Clip: consente un modello che vede il prodotto solo nel primo frame anche se nella scena
+   * il prodotto cambia stato (preso, spostato, rivelato). Solo per prove esplicite.
+   */
+  allowNoProductReference?: boolean;
   /** Tetto di spesa per questa chiamata. */
   maxCostUsd?: number;
-  /** Consente di superare il budget del progetto. */
+  /** Consente di superare il budget del progetto o il tetto della scena. Richiede userApproval. */
   allowOverBudget?: boolean;
+  /**
+   * Parole testuali dell'utente che autorizzano una deroga (superare il budget). Non si inventa:
+   * senza una frase dell'utente che lo chiede, l'operazione non si fa.
+   */
+  userApproval?: string;
 }
 
 /** Esito di un controllo di qualità (keyframe, clip o taglio). */
@@ -191,13 +201,25 @@ export class Studio extends EventEmitter {
 
   // ───────────────────────── Elements ─────────────────────────
 
-  listElements(kind?: ElementKind): Element[] {
-    return this.repo.listElements(kind);
+  /**
+   * Element di un progetto (projectId) o, senza projectId, della libreria: i modelli da copiare
+   * nei progetti. Ogni progetto ha le sue copie: modificarle non tocca gli altri progetti.
+   */
+  listElements(kind?: ElementKind, projectId?: string): Element[] {
+    if (projectId) this.requireProject(projectId);
+    return this.repo.listElements({ projectId: projectId ?? null, kind });
   }
 
-  getElement(handle: string): Element {
-    const el = this.repo.getElementByHandle(normalizeHandle(handle));
-    if (!el) throw this.unknownElementError([handle]);
+  getElement(handle: string, projectId?: string): Element {
+    const h = normalizeHandle(handle);
+    if (projectId) {
+      this.requireProject(projectId);
+      const el = this.repo.getElementByHandle(h, projectId);
+      if (!el) throw this.unknownElementError(["@" + h], false, projectId);
+      return el;
+    }
+    const el = this.repo.getElementByHandle(h, null);
+    if (!el) throw this.unknownElementError(["@" + h]);
     return el;
   }
 
@@ -206,11 +228,38 @@ export class Studio extends EventEmitter {
     if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(handle)) {
       throw new StudioError("invalid_input", `Handle non valido: "${input.handle}". Usa minuscole, numeri e trattini (es. nuvi-grande).`);
     }
-    return this.repo.upsertElement({ ...input, handle });
+    if (input.projectId) this.requireProject(input.projectId);
+    return this.repo.upsertElement({ ...input, handle, projectId: input.projectId ?? null });
+  }
+
+  /** Copia un element della libreria (o di un altro progetto) nel progetto indicato. */
+  copyElement(handle: string, toProjectId: string, fromProjectId?: string): Element {
+    const h = normalizeHandle(handle);
+    this.requireProject(toProjectId);
+    if (this.repo.getElementByHandle(h, toProjectId)) {
+      throw new StudioError("invalid_input", `@${h} esiste già nel progetto: modificalo con upsert_element.`);
+    }
+    const src = this.repo.getElementByHandle(h, fromProjectId ?? null);
+    if (!src) throw this.unknownElementError(["@" + h], false, fromProjectId);
+    return this.repo.copyElement(src.id, toProjectId);
+  }
+
+  /**
+   * Risolve una menzione nel progetto. Se il progetto non ha l'element ma la libreria sì, ne crea
+   * una copia nel progetto (da quel momento è del progetto).
+   */
+  private lookupIn(projectId: string): (handle: string) => Element | null {
+    return (handle: string) => {
+      const own = this.repo.getElementByHandle(handle, projectId);
+      if (own) return own;
+      const lib = this.repo.getElementByHandle(handle, null);
+      return lib ? this.repo.copyElement(lib.id, projectId) : null;
+    };
   }
 
   /** Importa gli elements da un file JSON (idempotente: aggiorna quelli già presenti). */
-  async importElements(path = this.paths.seedElementsPath): Promise<{ imported: number }> {
+  async importElements(path = this.paths.seedElementsPath, projectId?: string): Promise<{ imported: number }> {
+    if (projectId) this.requireProject(projectId);
     let raw: unknown;
     try {
       raw = JSON.parse(await readFile(path, "utf8"));
@@ -221,6 +270,7 @@ export class Studio extends EventEmitter {
     let imported = 0;
     for (const item of raw as Array<Record<string, unknown>>) {
       this.upsertElement({
+        projectId: projectId ?? null,
         handle: String(item.handle),
         name: String(item.name),
         kind: item.kind as ElementKind,
@@ -242,16 +292,32 @@ export class Studio extends EventEmitter {
     let downloaded = 0;
     let skipped = 0;
     const failed: { handle: string; error: string }[] = [];
-    for (const el of this.repo.listElements()) {
+    // Le copie di un element nei progetti condividono gli URL: ogni file si scarica una volta sola.
+    const byUrl = new Map<string, string>();
+    for (const el of this.repo.listElements({})) {
+      for (const img of el.images) {
+        if (img.localPath && existsSync(join(this.paths.dataDir, img.localPath))) {
+          if (img.url) byUrl.set(img.url, img.localPath);
+        }
+      }
+    }
+    for (const el of this.repo.listElements({})) {
       for (const img of el.images) {
         if (img.localPath && existsSync(join(this.paths.dataDir, img.localPath))) {
           skipped++;
           continue;
         }
         if (!img.url) continue;
+        const known = byUrl.get(img.url);
+        if (known) {
+          this.repo.setElementImageLocal(img.id, known);
+          skipped++;
+          continue;
+        }
         try {
           const dest = await downloadTo(this.fetchFile, img.url, join(this.paths.elementsDir, el.handle, `${img.position}-${img.role}`));
           this.repo.setElementImageLocal(img.id, relative(this.paths.dataDir, dest));
+          byUrl.set(img.url, relative(this.paths.dataDir, dest));
           downloaded++;
         } catch (e) {
           failed.push({ handle: el.handle, error: (e as Error).message });
@@ -263,7 +329,7 @@ export class Studio extends EventEmitter {
 
   // ───────────────────────── Progetti e scaletta ─────────────────────────
 
-  createProject(input: { name: string; brief?: string; aspectRatio?: string; styleNote?: string; budgetUsd?: number | null }): Project {
+  createProject(input: { name: string; brief?: string; aspectRatio?: string; styleNote?: string; budgetUsd?: number | null; sceneBudgetUsd?: number | null }): Project {
     const project = this.repo.createProject(input);
     // La cartella nasce subito, con le tre sottocartelle, così il progetto è visibile su disco.
     for (const kind of ["image", "audio", "video"] as const) mkdirSync(this.assetDir(project, kind), { recursive: true });
@@ -275,10 +341,51 @@ export class Studio extends EventEmitter {
 
   updateProject(
     id: string,
-    patch: Partial<Pick<Project, "name" | "brief" | "aspectRatio" | "styleNote" | "budgetUsd" | "geography" | "invariants">>,
+    patch: Partial<Pick<Project, "name" | "brief" | "aspectRatio" | "styleNote" | "budgetUsd" | "sceneBudgetUsd" | "geography" | "invariants">>,
+    opts: { userApproval?: string } = {},
   ): Project {
-    this.requireProject(id);
+    const current = this.requireProject(id);
+    // Alzare (o togliere) un tetto di spesa lo decide l'utente, non chi genera.
+    const raises = (next: number | null | undefined, now: number | null) =>
+      next !== undefined && now !== null && (next === null || next > now);
+    if (raises(patch.budgetUsd, current.budgetUsd)) this.requireUserApproval("Alzare il budget del progetto", opts.userApproval);
+    if (raises(patch.sceneBudgetUsd, current.sceneBudgetUsd)) this.requireUserApproval("Alzare il tetto per scena", opts.userApproval);
     return this.repo.updateProject(id, patch);
+  }
+
+  /** Parole dell'utente che autorizzano una deroga; senza, l'operazione si ferma. */
+  private requireUserApproval(what: string, userApproval?: string): string {
+    const words = userApproval?.trim() ?? "";
+    if (words.length < 2) {
+      throw new StudioError(
+        "user_approval_required",
+        `${what} lo decide l'utente: chiediglielo e riporta in userApproval le sue parole testuali. Non decidere al suo posto.`,
+      );
+    }
+    return words;
+  }
+
+  /**
+   * Finché l'utente non ha approvato una clip di un modello in questo progetto, quel modello fa
+   * una prova alla volta: una sola variante, e niente nuove clip mentre una prova attende giudizio.
+   * Evita di lanciare 7 clip insieme su un modello mai provato (14/12/2026).
+   */
+  private checkPilot(projectId: string, modelId: string, count: number): void {
+    const scenes = this.repo.listScenes(projectId);
+    const approvedClipIds = new Set(scenes.map((s) => s.approvedClipId).filter((x): x is string => Boolean(x)));
+    const clips = this.repo.listGenerations({ projectId, stage: "clip" }).filter((g) => g.modelId === modelId);
+    if (clips.some((g) => g.assetId && approvedClipIds.has(g.assetId))) return;
+    if (count > 1) {
+      throw new StudioError("pilot_required", `${modelId} non ha ancora una clip approvata in questo progetto: genera una sola prova (count 1) e falla vedere all'utente.`);
+    }
+    const pending = clips.filter((g) => g.status === "running" || (g.status === "succeeded" && g.assetId && this.repo.getAsset(g.assetId)));
+    if (pending.length) {
+      throw new StudioError(
+        "pilot_required",
+        `${modelId} non ha ancora una clip approvata in questo progetto e c'è già una prova in attesa (${pending.map((g) => g.id.slice(0, 8)).join(", ")}). ` +
+          `Falla controllare e approvare all'utente, oppure cancellala se è sbagliata, prima di lanciarne altre.`,
+      );
+    }
   }
 
   listProjects(): Project[] {
@@ -299,6 +406,7 @@ export class Studio extends EventEmitter {
       },
       scenes,
       totalDurationS: scenes.reduce((sum, s) => sum + s.durationS, 0),
+      overrides: this.repo.countOverrides(projectId),
       spentUsd,
       remainingUsd: project.budgetUsd === null ? null : Math.round((project.budgetUsd - spentUsd) * 10000) / 10000,
     };
@@ -345,19 +453,19 @@ export class Studio extends EventEmitter {
     const sb = parsed.data;
     const problems: string[] = [];
     sb.scenes.forEach((s, i) => {
-      const { unknown } = resolveMentions(sceneTexts(s), (h) => this.repo.getElementByHandle(h));
+      const { unknown } = resolveMentions(sceneTexts(s), this.lookupIn(projectId));
       if (unknown.length) problems.push(`scena ${i + 1} ("${s.title}"): ${unknown.map((u) => "@" + u).join(", ")}`);
     });
-    if (problems.length) throw this.unknownElementError(problems, true);
+    if (problems.length) throw this.unknownElementError(problems, true, projectId);
     this.repo.replaceScenes(projectId, sb.scenes);
     if (!project.brief && sb.logline) this.repo.updateProject(projectId, { brief: sb.logline });
     return this.getProjectSummary(projectId);
   }
 
   updateScene(sceneId: string, patch: Partial<SceneInput>): Scene {
-    this.requireScene(sceneId);
-    const { unknown } = resolveMentions(sceneTexts(patch), (h) => this.repo.getElementByHandle(h));
-    if (unknown.length) throw this.unknownElementError(unknown.map((u) => "@" + u));
+    const current = this.requireScene(sceneId);
+    const { unknown } = resolveMentions(sceneTexts(patch), this.lookupIn(current.projectId));
+    if (unknown.length) throw this.unknownElementError(unknown.map((u) => "@" + u), false, current.projectId);
     return this.repo.updateScene(sceneId, patch);
   }
 
@@ -398,7 +506,7 @@ export class Studio extends EventEmitter {
     if (!opts.sceneId) return out;
     const scene = scenes.find((s) => s.id === opts.sceneId);
     if (!scene) throw new StudioError("not_found", `Scena non trovata: ${opts.sceneId}`);
-    return { ...out, checks: checkRules(this.houseRules(), project, scene, this.sceneElements(scene), opts.target ?? "keyframe") };
+    return { ...out, checks: checkRules(this.houseRules(), this.onLocation(project, scene), scene, this.sceneElements(scene), opts.target ?? "keyframe") };
   }
 
   /** Controlli sulle regole: progetto senza regole fisse, element ricorrenti senza regole o con una sola vista. */
@@ -455,9 +563,14 @@ export class Studio extends EventEmitter {
     );
   }
 
+  /** Il progetto visto da una scena: senza geografia né regole fisse se la scena è in un altro luogo. */
+  private onLocation(project: Project, scene: Scene): Project {
+    return scene.useGeography === false ? { ...project, geography: "", invariants: [] } : project;
+  }
+
   /** Element citati nei testi di una scena. */
   private sceneElements(scene: Scene): Element[] {
-    return resolveMentions(sceneTexts(scene), (h) => this.repo.getElementByHandle(h)).elements;
+    return resolveMentions(sceneTexts(scene), this.lookupIn(scene.projectId)).elements;
   }
 
   /**
@@ -533,12 +646,25 @@ export class Studio extends EventEmitter {
         `Costo stimato ${fmt(estimate.totalUsd)} oltre il tetto per questa chiamata (${fmt(opts.maxCostUsd)}). Nessuna richiesta inviata.`,
       );
     }
+    if (opts.allowOverBudget) this.requireUserApproval("Superare il budget", opts.userApproval);
     if (prepared.project.budgetUsd !== null && !opts.allowOverBudget && estimate.spentUsd + estimate.totalUsd > prepared.project.budgetUsd) {
       throw new StudioError(
         "budget_exceeded",
-        `Budget del progetto superato: speso ${fmt(estimate.spentUsd)} + stima ${fmt(estimate.totalUsd)} > budget ${fmt(prepared.project.budgetUsd)}. Nessuna richiesta inviata.`,
+        `Budget del progetto superato: speso ${fmt(estimate.spentUsd)} + stima ${fmt(estimate.totalUsd)} > budget ${fmt(prepared.project.budgetUsd)}. Nessuna richiesta inviata. Solo l'utente può alzare il budget.`,
       );
     }
+    const sceneCap = prepared.project.sceneBudgetUsd;
+    if (sceneCap !== null && !opts.allowOverBudget) {
+      const sceneSpent = this.repo.sceneSpentUsd(prepared.scene.id);
+      if (sceneSpent + estimate.totalUsd > sceneCap) {
+        throw new StudioError(
+          "scene_budget_exceeded",
+          `La scena "${prepared.scene.title}" ha già speso ${fmt(sceneSpent)} su un tetto di ${fmt(sceneCap)} (stima ${fmt(estimate.totalUsd)}). ` +
+            `Non rigenerare: ripensa l'inquadratura (dividi l'azione in inquadrature più brevi, cambia modello o punto di vista) e chiedi all'utente se alzare il tetto.`,
+        );
+      }
+    }
+    if (stage === "clip") this.checkPilot(prepared.project.id, prepared.model.id, count);
 
     const provider = this.providerFor(prepared.model);
     const request = await prepared.buildRequest();
@@ -583,6 +709,7 @@ export class Studio extends EventEmitter {
       model?: string;
       maxCostUsd?: number;
       allowOverBudget?: boolean;
+      userApproval?: string;
     },
   ): Promise<Generation[]> {
     const project = this.requireProject(projectId);
@@ -593,8 +720,8 @@ export class Studio extends EventEmitter {
     const provider = this.providerFor(model);
     const refAssets = (input.referenceAssetIds ?? []).map((id) => this.requireAssetIn(project.id, id, "image"));
     const elements = (input.elementHandles ?? []).map((h) => {
-      const el = this.repo.getElementByHandle(normalizeHandle(h));
-      if (!el) throw this.unknownElementError(["@" + normalizeHandle(h)]);
+      const el = this.lookupIn(project.id)(normalizeHandle(h));
+      if (!el) throw this.unknownElementError(["@" + normalizeHandle(h)], false, project.id);
       return el;
     });
     const canRef = Boolean(model.input.referenceImages);
@@ -621,6 +748,7 @@ export class Studio extends EventEmitter {
     if (input.maxCostUsd !== undefined && totalUsd > input.maxCostUsd) {
       throw new StudioError("budget_exceeded", `Costo stimato ${fmt(totalUsd)} oltre il tetto per questa chiamata (${fmt(input.maxCostUsd)}). Nessuna richiesta inviata.`);
     }
+    if (input.allowOverBudget) this.requireUserApproval("Superare il budget", input.userApproval);
     if (project.budgetUsd !== null && !input.allowOverBudget && spentUsd + totalUsd > project.budgetUsd) {
       throw new StudioError("budget_exceeded", `Budget del progetto superato: speso ${fmt(spentUsd)} + stima ${fmt(totalUsd)} > budget ${fmt(project.budgetUsd)}. Nessuna richiesta inviata.`);
     }
@@ -688,7 +816,7 @@ export class Studio extends EventEmitter {
    * Sceglie l'asset di una scena per una fase. Accetta l'id di un asset (generato o caricato)
    * oppure quello di una generazione riuscita. Una clip parte dal keyframe approvato.
    */
-  approve(sceneId: string, stage: Stage, id: string, opts: { overrideReason?: string } = {}): Scene {
+  approve(sceneId: string, stage: Stage, id: string, opts: { overrideReason?: string; userApproval?: string } = {}): Scene {
     const scene = this.requireScene(sceneId);
     let asset = this.repo.getAsset(id);
     if (!asset) {
@@ -718,6 +846,7 @@ export class Studio extends EventEmitter {
         );
       }
       if (opts.overrideReason?.trim() && qa.verdict !== "pass") {
+        const words = this.requireUserApproval("Approvare in deroga ai giudici", opts.userApproval);
         this.repo.insertReview({
           projectId: scene.projectId,
           sceneId: scene.id,
@@ -727,7 +856,7 @@ export class Studio extends EventEmitter {
           judgeId: "override",
           status: "done",
           verdict: "pass",
-          raw: opts.overrideReason.trim(),
+          raw: `${opts.overrideReason.trim()} | Utente: "${words}"`,
         });
       }
     }
@@ -1009,30 +1138,36 @@ export class Studio extends EventEmitter {
     return { deleted: true, removedFile };
   }
 
+  /** Element proprietario dell'immagine, verificando che sia quello indicato dall'handle. */
+  private elementOfImage(handle: string, imageId: string): Element {
+    const h = normalizeHandle(handle);
+    const element = this.repo.getElementByImage(imageId);
+    if (!element || element.handle !== h) {
+      throw new StudioError("not_found", `L'immagine ${imageId} non appartiene a @${h}.`);
+    }
+    return element;
+  }
+
   /** Toglie un'immagine di riferimento da un element (es. una vista sbagliata che confonde il modello). */
   removeElementImage(handle: string, imageId: string): Element {
-    const element = this.getElement(handle);
-    if (!element.images.some((i) => i.id === imageId)) {
-      throw new StudioError("not_found", `L'immagine ${imageId} non appartiene a @${element.handle}. Immagini: ${element.images.map((i) => i.id).join(", ") || "(nessuna)"}`);
-    }
+    const element = this.elementOfImage(handle, imageId);
     this.repo.deleteElementImage(imageId);
-    return this.getElement(handle);
+    return this.repo.getElementById(element.id)!;
   }
 
   /** Aggiorna il ruolo semantico di una reference senza sostituire il file. */
   updateElementImageRole(handle: string, imageId: string, role: ElementImage["role"]): Element {
-    const element = this.getElement(handle);
-    if (!element.images.some((i) => i.id === imageId)) {
-      throw new StudioError("not_found", `L'immagine ${imageId} non appartiene a @${element.handle}.`);
-    }
+    const element = this.elementOfImage(handle, imageId);
     this.repo.updateElementImageRole(element.id, imageId, role);
-    return this.getElement(handle);
+    return this.repo.getElementById(element.id)!;
   }
 
-  /** Usa un'immagine del progetto come riferimento di un element. Il file viene copiato. */
+  /** Usa un'immagine del progetto come riferimento dell'element di quel progetto. Il file viene copiato. */
   async addAssetToElement(handle: string, assetId: string, role: ElementImage["role"] = "extra"): Promise<Element> {
-    const element = this.getElement(handle);
     const asset = this.requireAsset(assetId);
+    const h = normalizeHandle(handle);
+    const element = this.lookupIn(asset.projectId)(h);
+    if (!element) throw this.unknownElementError(["@" + h], false, asset.projectId);
     if (asset.kind !== "image") throw new StudioError("invalid_input", `L'asset "${asset.name}" è di tipo ${asset.kind}: per un element serve un'immagine.`);
     let localPath: string | null = null;
     if (asset.localPath && existsSync(join(this.paths.dataDir, asset.localPath))) {
@@ -1045,7 +1180,7 @@ export class Studio extends EventEmitter {
       throw new StudioError("invalid_input", `L'asset "${asset.name}" non ha ancora un file: attendi la fine della generazione.`);
     }
     this.repo.addElementImage(element.id, { url: asset.url, localPath, hostedUrl: asset.hostedUrl, role, assetId: asset.id });
-    return this.getElement(handle);
+    return this.repo.getElementById(element.id)!;
   }
 
   /** Copia il progetto in una cartella autonoma: scene con gli asset approvati, storyboard.md e project.json. */
@@ -1094,9 +1229,10 @@ export class Studio extends EventEmitter {
     const warnings: string[] = [];
 
     if (stage === "keyframe") {
-      const sections = keyframeSections(scene, this.sceneState(scene), { ...project, invariants: promptRules(project, this.sceneElements(scene)) });
+      const local = this.onLocation(project, scene);
+      const sections = keyframeSections(scene, this.sceneState(scene), { ...local, invariants: promptRules(local, this.sceneElements(scene)) });
       const text = sections.map((x) => x.text).join("\n");
-      const { elements, unknown } = resolveMentions([text], (h) => this.repo.getElementByHandle(h));
+      const { elements, unknown } = resolveMentions([text], this.lookupIn(project.id));
       if (unknown.length) throw this.unknownElementError(unknown.map((u) => "@" + u));
       const max = model.maxReferenceImages ?? 4;
       const canRef = Boolean(model.input.referenceImages);
@@ -1187,12 +1323,9 @@ export class Studio extends EventEmitter {
         endAsset = this.requireAssetIn(project.id, opts.endAssetId, "image");
       }
       const start = startAsset;
-      const sections = clipSections(scene, this.sceneState(scene), {
-        ...project,
-        invariants: promptRules(project, this.sceneElements(scene)),
-        nativeAudio: Boolean(model.input.generateAudio),
-      });
-      const { elements } = resolveMentions([sections.map((x) => x.text).join("\n")], (h) => this.repo.getElementByHandle(h));
+      // Gli element della clip sono quelli citati nei testi della scena; le loro regole sono già
+      // state verificate sul keyframe e non entrano nel prompt video (vedi clipSections).
+      const elements = this.sceneElements(scene);
       const referenceMode = Boolean(model.input.referenceImages && !model.input.startImage);
       const extraReferenceAssets = referenceMode
         ? (opts.referenceAssetIds ?? []).map((id) => this.requireProjectAsset(project.id, id))
@@ -1200,39 +1333,69 @@ export class Studio extends EventEmitter {
       const extraImageAssets = extraReferenceAssets.filter((asset) => asset.kind === "image");
       const extraVideoAssets = extraReferenceAssets.filter((asset) => asset.kind === "video");
       const extraAudioAssets = extraReferenceAssets.filter((asset) => asset.kind === "audio");
-      const referencePicks = referenceMode
-        ? pickReferences(elements, Math.max(0, (model.maxReferenceImages ?? 30) - 1 - extraImageAssets.length), referenceRolesForScene(scene))
-        : [];
-      const referenceLabels = new Map(referencePicks.map((pick, index) => [pick.element.id, `@Image${index + 2}`]));
-      const extraImageLabels = new Map(extraImageAssets.map((asset, index) => [asset.id, `@Image${referencePicks.length + index + 2}`]));
+      const label = (n: number) => model.referenceLabel.replace("{n}", String(n));
+      // Al massimo due viste per element: troppe immagini (es. tre foto della borsa, una appesa per un
+      // solo manico) confondono il modello più di quanto aiutino.
+      const maxPicks = Math.max(0, Math.min((model.maxReferenceImages ?? 30) - 1 - extraImageAssets.length, elements.length * 2));
+      const referencePicks = referenceMode ? pickReferences(elements, maxPicks, referenceRolesForScene(scene)) : [];
+      const labelsByElement = new Map<string, string[]>();
+      referencePicks.forEach((pick, index) => {
+        labelsByElement.set(pick.element.id, [...(labelsByElement.get(pick.element.id) ?? []), label(index + 2)]);
+      });
       // Modelli con soggetti propri (es. Kling): gli element citati con immagini diventano @Element1, @Element2...
       const spec = model.input.elements;
       const subjects = spec ? elements.filter((e) => e.images.length).slice(0, spec.maxElements) : [];
       const mentionLabel = referenceMode && referencePicks.length
-        ? (el: Element) => referenceLabels.get(el.id) ?? el.name
+        ? (el: Element) => (labelsByElement.has(el.id) ? `${el.name} (${labelsByElement.get(el.id)![0]})` : el.name)
         : spec && subjects.length
         ? (el: Element) => {
             const n = subjects.indexOf(el);
             return n >= 0 ? `${el.name} (${spec.mention.replace("{n}", String(n + 1))})` : el.name;
           }
         : undefined;
-      const referenceBindings = referenceMode
+      // Un prodotto che nella scena viene preso, spostato o rivelato deve arrivare al modello come
+      // riferimento (o come ultimo frame): altrimenti il modello lo vede solo nel primo frame,
+      // spesso parziale, e ne inventa il resto (S7: borsa diversa appena sollevata dal sedile).
+      // Contano solo i cambi veri (da uno stato a un altro), non lo stato dichiarato per la prima volta.
+      const props = elements.filter((e) => e.kind === "prop" && e.images.length);
+      const propSeen = (e: Element) =>
+        (referenceMode && referencePicks.some((p) => p.element.id === e.id)) || subjects.some((s) => s.id === e.id);
+      const blind = props.filter((e) => !propSeen(e));
+      const realChanges = this.sceneState(scene).changes.filter((c) => c.from !== null);
+      // Un prodotto cambia stato se la scena lo cita (@handle) nell'azione o nella fine, oppure se
+      // un cambio di continuità lo nomina. Gli altri prodotti in campo restano come nel primo frame.
+      const handled = (e: Element) => extractMentions([scene.motionPrompt, scene.actionEnd].join("\n")).includes(e.handle);
+      const named = (e: Element) =>
+        realChanges.some((c) => [c.key, c.from ?? "", c.to].some((t) => t.toLowerCase().includes(e.handle)));
+      const changing = blind.filter((e) => handled(e) || named(e));
+      if (changing.length && !endAsset && !opts.allowNoProductReference) {
+        throw new StudioError(
+          "reference_required",
+          `In "${scene.title}" ${changing.map((e) => "@" + e.handle).join(", ")} cambia stato, ma ${model.id} lo vede solo nel primo frame e ne inventerà il resto. ` +
+            `Passa endAssetId con un ultimo frame in cui il prodotto è corretto, oppure dividi l'azione in inquadrature più brevi. ` +
+            `Un modello a riferimenti (reference-to-video) non blocca il primo frame: usalo solo su scelta esplicita dell'utente.`,
+        );
+      }
+      const anchor = referenceMode
+        ? `${label(1)} is the first frame of this shot: start exactly from it, with the same framing, camera position, background, and every person and object in the same place.`
+        : "Start exactly from the given first frame: same framing, background, and every person and object in the same place.";
+      const identity = referenceMode
         ? [
-            "Reference bindings for Seedance 2.5:",
-            "@Image1 is the approved first frame and defines the opening composition.",
-            ...referencePicks.map((pick, index) => `@Image${index + 2} is the approved reference image for ${pick.element.name}; preserve its identity, proportions, materials and details exactly.`),
-            ...extraImageAssets.map((asset) => `${extraImageLabels.get(asset.id)} is the additional image reference ${asset.name}; use it only for the role described in this prompt.`),
-            ...extraVideoAssets.map((asset, index) => `@Video${index + 1} is the video reference ${asset.name}; use it for camera movement, timing or physical motion only.`),
-            ...extraAudioAssets.map((asset, index) => `@Audio${index + 1} is the audio reference ${asset.name}; use it for rhythm and synchronized sound only.`),
-          ].join("\n")
-        : "";
+            ...elements
+              .filter((el) => labelsByElement.has(el.id))
+              .map((el) => `Keep ${el.name} exactly as in ${labelsByElement.get(el.id)!.join(" and ")}.`),
+            ...extraImageAssets.map((asset, i) => `${label(referencePicks.length + i + 2)} is ${asset.name}: use it only as described above.`),
+            ...extraVideoAssets.map((asset, i) => `Video ${i + 1} (${asset.name}) is only for camera movement and timing.`),
+            ...extraAudioAssets.map((asset, i) => `Audio ${i + 1} (${asset.name}) is only for rhythm and sound.`),
+          ]
+        : [];
+      const sections = clipSections(scene, { anchor, identity, nativeAudio: Boolean(model.input.generateAudio) });
+      const limit = Math.min(model.maxPromptChars ?? CLIP_PROMPT_MAX, CLIP_PROMPT_MAX);
       const { prompt, dropped } = fitSections(
         sections,
-        (t) => {
-          const rendered = renderPrompt({ text: t, elements, styleNote: project.styleNote, includeNotes: false, mentionLabel });
-          return referenceBindings ? `${rendered}\n\n${referenceBindings}` : rendered;
-        },
-        model.maxPromptChars,
+        // Niente nota di stile: lo stile è già nel primo frame, e quei caratteri servono all'azione.
+        (t) => renderPrompt({ text: t, elements, includeNotes: false, mentionLabel }),
+        limit,
       );
       if (dropped.length) warnings.push(`Prompt troppo lungo per ${model.id}: tolte le sezioni ${dropped.join(", ")}.`);
       const effective = resolveDuration(model, scene.durationS);
@@ -1289,7 +1452,7 @@ export class Studio extends EventEmitter {
 
     if (stage === "voiceover") {
       if (!scene.voiceover.trim()) throw new StudioError("invalid_input", `La scena "${scene.title}" non ha testo di voiceover.`);
-      const { elements } = resolveMentions([scene.visualPrompt], (h) => this.repo.getElementByHandle(h));
+      const { elements } = resolveMentions([scene.visualPrompt], this.lookupIn(project.id));
       const voice = opts.voice ?? elements.find((e) => e.voiceId)?.voiceId ?? defaults.voice;
       const req: GenerationRequest = { text: scene.voiceover, voice };
       return { scene, project, model, stage, kind, prompt: scene.voiceover, warnings, referenceCount: 0, parentAssetId: null, estimateRequest: req, buildRequest: async () => req };
@@ -1397,8 +1560,8 @@ export class Studio extends EventEmitter {
     return {
       target,
       brief: project.brief,
-      geography: project.geography,
-      invariants: checkRules(this.houseRules(), project, scene, this.sceneElements(scene), target),
+      geography: this.onLocation(project, scene).geography,
+      invariants: checkRules(this.houseRules(), this.onLocation(project, scene), scene, this.sceneElements(scene), target),
       rules: (md && getSection(md, "Regole e divieti")) || "",
       scene,
       state,
@@ -1539,7 +1702,8 @@ export class Studio extends EventEmitter {
 
   /** URL utilizzabile dal provider per un'immagine di un element (carica il file locale se serve). */
   private async hostedElementImage(provider: MediaProvider, imageId: string): Promise<string> {
-    for (const el of this.repo.listElements()) {
+    const owner = this.repo.getElementByImage(imageId);
+    for (const el of owner ? [owner] : []) {
       const img = el.images.find((i) => i.id === imageId);
       if (!img) continue;
       if (img.hostedUrl) return img.hostedUrl;
@@ -1617,7 +1781,7 @@ export class Studio extends EventEmitter {
   private bibleAutoData(projectId: string): BibleAutoData {
     const summary = this.getProjectSummary(projectId);
     const texts = summary.scenes.flatMap((s) => sceneTexts(s));
-    const { elements } = resolveMentions(texts, (h) => this.repo.getElementByHandle(h));
+    const { elements } = resolveMentions(texts, this.lookupIn(projectId));
     const referenceAssets = this.repo
       .listAssets({ projectId })
       .filter((a) => a.source === "upload")
@@ -1673,10 +1837,15 @@ export class Studio extends EventEmitter {
     return s;
   }
 
-  private unknownElementError(items: string[], perScene = false): StudioError {
-    const known = this.repo.listElements().map((e) => "@" + e.handle);
+  private unknownElementError(items: string[], perScene = false, projectId?: string): StudioError {
+    const own = projectId ? this.repo.listElements({ projectId }).map((e) => "@" + e.handle) : [];
+    const library = this.repo.listElements({ projectId: null }).map((e) => "@" + e.handle);
     const what = perScene ? `Element inesistenti nella scaletta:\n- ${items.join("\n- ")}` : `Element inesistenti: ${items.join(", ")}`;
-    return new StudioError("unknown_element", `${what}\nElement disponibili: ${known.join(", ") || "(nessuno: importa o crea gli elements)"}`);
+    const lines = [what];
+    if (projectId) lines.push(`Element del progetto: ${own.join(", ") || "(nessuno)"}`);
+    lines.push(`In libreria (si copiano nel progetto al primo uso, o con copy_element): ${library.join(", ") || "(nessuno)"}`);
+    lines.push("Crea l'element nel progetto con upsert_element (projectId) o copialo da un altro progetto con copy_element.");
+    return new StudioError("unknown_element", lines.join("\n"));
   }
 }
 

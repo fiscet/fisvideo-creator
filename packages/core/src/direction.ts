@@ -89,6 +89,7 @@ const hardRules = (project: { invariants?: string[] }): PromptSection[] =>
     : [];
 
 export function keyframeSections(scene: Scene, state: ShotState, project: Pick<Project, "geography"> & { invariants?: string[] }): PromptSection[] {
+  const onLocation = scene.useGeography !== false;
   const out: PromptSection[] = [{ label: "base", text: scene.visualPrompt.trim(), priority: 0 }, ...hardRules(project)];
   if (scene.actionStart.trim()) out.push({ label: "frame", text: `This frame shows: ${scene.actionStart.trim()}`, priority: 1 });
   if (scene.camera.trim()) out.push({ label: "camera", text: `Camera: ${scene.camera.trim()}`, priority: 1 });
@@ -101,52 +102,53 @@ export function keyframeSections(scene: Scene, state: ShotState, project: Pick<P
     out.push({ label: "state", text: `State of the scene in this frame (must be respected exactly):\n${bullets(state.start)}`, priority: 2 });
   }
   if (scene.mustNot.length) out.push({ label: "never", text: `Never: ${scene.mustNot.join("; ")}.`, priority: 2 });
-  if (project.geography.trim()) out.push({ label: "geography", text: `Location geography (fixed for the whole film): ${project.geography.trim()}`, priority: 3 });
+  if (onLocation && project.geography.trim()) out.push({ label: "geography", text: `Location geography (fixed for the whole film): ${project.geography.trim()}`, priority: 3 });
   return out;
 }
 
-/** Sezioni del prompt di una clip: azione, inizio e fine, cosa resta fermo, cosa cambia, divieti. */
-export function clipSections(
-  scene: Scene,
-  state: ShotState,
-  project: Pick<Project, "geography"> & { invariants?: string[]; nativeAudio?: boolean },
-): PromptSection[] {
-  const out: PromptSection[] = [{ label: "base", text: (scene.motionPrompt || scene.visualPrompt).trim(), priority: 0 }, ...hardRules(project)];
-  if (scene.actionStart.trim()) out.push({ label: "start", text: `Shot starts: ${scene.actionStart.trim()}`, priority: 1 });
-  if (scene.actionEnd.trim()) out.push({ label: "end", text: `Shot ends: ${scene.actionEnd.trim()}`, priority: 1 });
-  if (scene.blocking?.start.length) {
-    const who = inFrame([...scene.blocking.start, ...scene.blocking.end]);
-    if (who.length) out.push({ label: "cast", text: `In frame only: ${[...new Set(who)].join(", ")}. Nobody else appears.`, priority: 1 });
-    out.push({ label: "blocking", text: blockingText(scene.blocking, "start"), priority: 1 });
-    if (scene.blocking.end.length) {
-      out.push({ label: "blocking_end", text: `At the end of the shot: ${scene.blocking.end.map(blockingLine).join("; ")}.`, priority: 1 });
-    }
-  }
-  if (scene.acting.trim()) {
-    out.push({
-      label: "acting",
-      text: `Acting task (the work happens in the eyes and hands; no frozen or glassy stare, natural blinks): ${scene.acting.trim()}`,
-      priority: 2,
-    });
-  }
-  if (state.changes.length) {
-    const lines = state.changes.map((c) => `- ${c.key}: ${c.from ?? "(not set)"} -> ${c.to}`).join("\n");
-    out.push({ label: "changes", text: `Only these changes happen during the shot:\n${lines}`, priority: 1 });
-  }
-  const changed = new Set(state.changes.map((c) => c.key));
-  const steady = Object.fromEntries(Object.entries(state.start).filter(([k]) => !changed.has(k)));
-  if (Object.keys(steady).length) {
-    out.push({ label: "steady", text: `Everything else stays exactly as it is for the whole shot:\n${bullets(steady)}`, priority: 3 });
-  }
-  if (scene.mustNot.length) out.push({ label: "never", text: `Never in this shot: ${scene.mustNot.join("; ")}.`, priority: 2 });
+/**
+ * Lunghezza massima del prompt di una clip. I modelli video seguono le prime righe e trattano il
+ * resto come rumore: prompt da 8.000-11.000 caratteri con tutte le regole del film hanno prodotto
+ * sfondi sbagliati, doppi oggetti e geografie di altre scene (14/12/2026).
+ */
+export const CLIP_PROMPT_MAX = 1500;
+
+/** Divieti fissi in coda a ogni clip, in forma breve. */
+export const CLIP_RESTRICTIONS_SHORT = "No on-screen text or logos. No other people or animals, also inside vehicles. Nothing appears or disappears without a visible cause.";
+
+export interface ClipPromptOptions {
+  /**
+   * Riga d'apertura che lega il primo frame. Per i modelli a riferimenti (reference-to-video) è
+   * l'unico modo di dire che Image 1 è il primo frame: va in cima, non in fondo.
+   */
+  anchor?: string;
+  /** Righe "Keep X exactly as in Image N" per gli element passati come riferimento. */
+  identity?: string[];
+  nativeAudio?: boolean;
+}
+
+/**
+ * Prompt di una clip: solo ciò che si MUOVE in questa inquadratura. La composizione, la geografia e
+ * l'aspetto di persone e oggetti sono già nel primo frame (e nelle sue regole, verificate sul
+ * keyframe): ripeterli qui li fa dimenticare. Ordine: primo frame, azione, fine, camera, divieti.
+ */
+export function clipSections(scene: Scene, opts: ClipPromptOptions = {}): PromptSection[] {
+  const out: PromptSection[] = [];
+  if (opts.anchor) out.push({ label: "anchor", text: opts.anchor, priority: 0 });
+  out.push({ label: "base", text: (scene.motionPrompt || scene.visualPrompt).trim(), priority: 0 });
+  if (scene.actionEnd.trim()) out.push({ label: "end", text: `By the end of the shot: ${scene.actionEnd.trim()}`, priority: 1 });
   if (scene.camera.trim()) out.push({ label: "camera", text: `Camera: ${scene.camera.trim()}`, priority: 1 });
-  if (project.geography.trim()) out.push({ label: "geography", text: `Location geography (fixed for the whole film): ${project.geography.trim()}`, priority: 4 });
+  if (scene.mustNot.length) out.push({ label: "never", text: `Never: ${scene.mustNot.join("; ")}.`, priority: 1 });
+  if (scene.blocking) {
+    const who = [...new Set(inFrame([...scene.blocking.start, ...scene.blocking.end]))];
+    if (who.length) out.push({ label: "cast", text: `Only ${who.join(", ")} appear.`, priority: 2 });
+  }
+  if (opts.identity?.length) out.push({ label: "identity", text: opts.identity.join(" "), priority: 2 });
+  if (scene.acting.trim()) out.push({ label: "acting", text: `Performance: ${scene.acting.trim()}`, priority: 3 });
   out.push({
     label: "restrictions",
-    text: project.nativeAudio
-      ? "Restrictions: no on-screen text, captions, logos or brand marks; no people other than those named; generate synchronized natural sound effects and, only when requested by the shot prompt, an energetic music bed; nothing appears or disappears without a visible cause."
-      : CLIP_RESTRICTIONS,
-    priority: 3,
+    text: opts.nativeAudio ? `${CLIP_RESTRICTIONS_SHORT} Natural sound effects only.` : CLIP_RESTRICTIONS_SHORT,
+    priority: 2,
   });
   return out;
 }
@@ -438,6 +440,37 @@ export function reviewStoryboard(
         code: "too_many_actions",
         message: "Troppe azioni in sequenza nella stessa clip.",
         suggestion: "Massimo una o due azioni per clip da 5 s: dividi la scena o taglia sull'azione.",
+      });
+    }
+
+    if (scene.motionPrompt.length > 700) {
+      issues.push({
+        scene: n,
+        severity: "warning",
+        code: "long_motion",
+        message: `motionPrompt di ${scene.motionPrompt.length} caratteri: un'azione che va descritta così a lungo di solito non entra in una clip.`,
+        suggestion: "Dividi la scena in inquadrature brevi con stacco sull'azione, e lascia nel motionPrompt solo il movimento.",
+      });
+    }
+    const vehicleMoves = /\b(rolls?|rolling|drives?|driving|slides?|moves? forward)\b/i.test(scene.motionPrompt);
+    const grab = /\b(grabs?|takes?|lifts?|reaches? (?:over|into)|snatch(?:es)?|afferra|prende)\b/i.test(scene.motionPrompt);
+    if (vehicleMoves && grab) {
+      issues.push({
+        scene: n,
+        severity: "warning",
+        code: "moving_contact",
+        message: "Un veicolo in movimento e una presa di un oggetto nella stessa clip: i modelli video sbagliano quasi sempre una delle due.",
+        suggestion: "Inquadrature separate: il veicolo che parte, la mano che afferra (dettaglio), il veicolo che si allontana.",
+      });
+    }
+
+    if (grab && !/@[a-z0-9]/i.test(scene.motionPrompt + " " + scene.actionEnd)) {
+      issues.push({
+        scene: n,
+        severity: "warning",
+        code: "grab_without_mention",
+        message: "Qualcuno prende o sposta un oggetto, ma motionPrompt e actionEnd non citano nessun element con @handle.",
+        suggestion: "Cita il prodotto con @handle (es. 'she lifts @borsa'): così la clip esige un ultimo frame o i riferimenti del prodotto e il modello non lo inventa.",
       });
     }
 

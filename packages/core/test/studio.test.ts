@@ -88,13 +88,14 @@ describe("flusso di produzione con provider finto", () => {
 
     expect((await studio.analyze({ assetId: done.id, waitSeconds: 1 })).verdict).toBe("pass");
     studio.approve(scene.id, "keyframe", done.id);
-    const [clip] = await studio.generate(scene.id, "clip", { quality: "draft" });
+    const [clip] = await studio.generate(scene.id, "clip", { model: "h3-max-i2v-480p" });
     const clipReq = provider.submissions.at(-1)!.request;
     expect(clipReq.startImageUrl).toMatch(/^mock:\/\/upload\//);
-    expect(clipReq.prompt).toMatch(/^Mila solleva il peluche\n/);
-    expect(clipReq.prompt).toContain("Restrictions: no on-screen text");
-    expect(clipReq.prompt).toMatch(/Style: felt look$/);
-    expect(clip!.modelId).toBe(studio.models.config.defaults.clip);
+    expect(clipReq.prompt).toMatch(/^Start exactly from the given first frame[^\n]*\nMila solleva il peluche\n/);
+    expect(clipReq.prompt).toContain("No on-screen text or logos.");
+    // lo stile è già nel primo frame: nel prompt della clip non si ripete
+    expect(clipReq.prompt).not.toContain("Style:");
+    expect(clip!.modelId).toBe("h3-max-i2v-480p");
 
     const summary = studio.getProjectSummary(project.id);
     expect(summary.spentUsd).toBeGreaterThan(0.08);
@@ -137,8 +138,45 @@ describe("flusso di produzione con provider finto", () => {
     studio.updateProject(project.id, { budgetUsd: 0.05 });
     await expect(studio.generate(scenes[0]!.id, "keyframe")).rejects.toThrowError(/Budget/);
     expect(provider.submissions).toHaveLength(0);
-    const [ok] = await studio.generate(scenes[0]!.id, "keyframe", { allowOverBudget: true });
+    await expect(studio.generate(scenes[0]!.id, "keyframe", { allowOverBudget: true })).rejects.toThrowError(/userApproval/);
+    const [ok] = await studio.generate(scenes[0]!.id, "keyframe", { allowOverBudget: true, userApproval: "sì, sfora pure" });
     expect(ok).toBeTruthy();
+  });
+
+  it("alzare budget o tetto per scena richiede le parole dell'utente; abbassarli no", async () => {
+    const { studio, project } = await setup();
+    studio.updateProject(project.id, { budgetUsd: 1 });
+    expect(() => studio.updateProject(project.id, { budgetUsd: 5 })).toThrowError(/userApproval/);
+    expect(studio.updateProject(project.id, { budgetUsd: 5 }, { userApproval: "portalo a 5" }).budgetUsd).toBe(5);
+    expect(studio.updateProject(project.id, { budgetUsd: 4 }).budgetUsd).toBe(4);
+    studio.updateProject(project.id, { sceneBudgetUsd: 0.5 });
+    expect(() => studio.updateProject(project.id, { sceneBudgetUsd: null })).toThrowError(/userApproval/);
+  });
+
+  it("il tetto per scena ferma le rigenerazioni a oltranza", async () => {
+    const { studio, scenes, project } = await setup();
+    studio.updateProject(project.id, { sceneBudgetUsd: 0.1 });
+    await studio.generate(scenes[0]!.id, "keyframe");
+    await expect(studio.generate(scenes[0]!.id, "keyframe")).rejects.toThrowError(/ripensa l'inquadratura/);
+    await expect(studio.generate(scenes[1]!.id, "keyframe")).resolves.toHaveLength(1);
+  });
+
+  it("primo uso di un modello video: una prova alla volta finché l'utente non ne approva una", async () => {
+    const { studio, scenes } = await setup();
+    for (const scene of scenes.slice(0, 2)) {
+      const [kf] = await studio.generate(scene.id, "keyframe");
+      const done = (await studio.refresh({ ids: [kf!.id] }))[0]!;
+      const doneAgain = done.status === "succeeded" ? done : (await studio.refresh({ ids: [kf!.id] }))[0]!;
+      studio.approve(scene.id, "keyframe", doneAgain.id);
+    }
+    const model = "h3-max-i2v-480p";
+    await expect(studio.generate(scenes[0]!.id, "clip", { model, count: 2, allowUncheckedStart: true })).rejects.toThrowError(/count 1/);
+    const [pilot] = await studio.generate(scenes[0]!.id, "clip", { model, allowUncheckedStart: true });
+    await expect(studio.generate(scenes[1]!.id, "clip", { model, allowUncheckedStart: true })).rejects.toThrowError(/prova in attesa/);
+    let p = (await studio.refresh({ ids: [pilot!.id] }))[0]!;
+    if (p.status !== "succeeded") p = (await studio.refresh({ ids: [pilot!.id] }))[0]!;
+    studio.approve(scenes[0]!.id, "clip", p.id);
+    await expect(studio.generate(scenes[1]!.id, "clip", { model, allowUncheckedStart: true })).resolves.toHaveLength(1);
   });
 
   it("voiceover e sfx usano il testo della scena e rifiutano scene senza testo", async () => {
@@ -215,7 +253,7 @@ describe("asset di progetto", () => {
     const scene = studio.approve(scenes[0]!.id, "keyframe", up.id);
     expect(scene.approvedKeyframeId).toBe(up.id);
     expect(scene.status).toBe("keyframe_approved");
-    const [clip] = await studio.generate(scenes[0]!.id, "clip", { quality: "draft", allowUncheckedStart: true });
+    const [clip] = await studio.generate(scenes[0]!.id, "clip", { model: "h3-max-i2v-480p", allowUncheckedStart: true });
     expect(provider.submissions.at(-1)!.request.startImageUrl).toMatch(/^mock:\/\/upload\//);
     expect(clip!.params.parentAssetId).toBe(up.id);
     await studio.refresh({ ids: [clip!.id] });
@@ -228,7 +266,7 @@ describe("asset di progetto", () => {
     const a = await studio.importAsset({ projectId: project.id, source: png(), name: "A" });
     const b = await studio.importAsset({ projectId: project.id, source: png(), name: "B" });
     studio.approve(scenes[0]!.id, "keyframe", a.id);
-    await studio.generate(scenes[0]!.id, "clip", { startAssetId: b.id, allowUncheckedStart: true });
+    await studio.generate(scenes[0]!.id, "clip", { model: "h3-max-i2v-480p", startAssetId: b.id, allowUncheckedStart: true });
     expect(provider.uploads.at(-1)).toContain(studio.getAsset(b.id).localPath!.split("/").pop()!);
   });
 
@@ -264,7 +302,9 @@ describe("asset di progetto", () => {
     expect(added.localPath).toBeTruthy();
     expect(added.localPath).not.toBe(a.localPath);
     await studio.importElements();
-    expect(studio.getElement("mila").images.some((i) => i.assetId === a.id)).toBe(true);
+    expect(studio.getElement("mila", project.id).images.some((i) => i.assetId === a.id)).toBe(true);
+    // l'immagine è del progetto: la copia in libreria non cambia
+    expect(studio.getElement("mila").images.some((i) => i.assetId === a.id)).toBe(false);
     const doc = await studio.importAsset({ projectId: project.id, source: png(), name: "Suono", kind: "audio" });
     await expect(studio.addAssetToElement("mila", doc.id)).rejects.toThrowError(/immagine/);
   });

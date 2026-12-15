@@ -35,6 +35,8 @@ export interface ElementImage {
 
 export interface Element {
   id: string;
+  /** Progetto a cui appartiene; null = libreria, da copiare in un progetto prima dell'uso. */
+  projectId: string | null;
   /** Nome per le menzioni: `@mila`, `@nuvi-grande`. */
   handle: string;
   name: string;
@@ -42,7 +44,7 @@ export interface Element {
   description: string;
   voiceId: string | null;
   /**
-   * Regole fisse dell'element, valide in ogni progetto in cui compare (es. per un'auto:
+   * Regole fisse dell'element nel suo progetto (es. per un'auto:
    * "left-hand drive: the steering wheel is on the LEFT seat"). Entrano nei prompt e nei controlli.
    */
   rules: string[];
@@ -70,6 +72,8 @@ export interface Project {
    * (es. "volante a sinistra", "auto sempre nella corsia di destra"). Una violazione boccia.
    */
   invariants: string[];
+  /** Tetto di spesa per singola scena (keyframe + clip). null = nessun tetto. */
+  sceneBudgetUsd: number | null;
   createdAt: string;
 }
 
@@ -191,6 +195,11 @@ export interface Scene {
   blocking: Blocking | null;
   /** Compito d'attore: direzione di scena, motivo, obiettivo, ostacolo, tattica (lo sguardo come azione). */
   acting: string;
+  /**
+   * Se la geografia e le regole fisse del progetto valgono per questa scena (false per scene in un
+   * altro luogo, es. la villa in un film ambientato soprattutto sulla strada).
+   */
+  useGeography: boolean;
   /** Id di asset (non di generazioni). */
   approvedKeyframeId: string | null;
   approvedClipId: string | null;
@@ -204,6 +213,8 @@ export interface ProjectSummary {
   assetCounts: Record<AssetKind, number>;
   scenes: Scene[];
   totalDurationS: number;
+  /** Approvazioni in deroga ai giudici: se crescono, il metodo non sta funzionando. */
+  overrides: number;
   spentUsd: number;
   remainingUsd: number | null;
 }

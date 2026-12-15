@@ -60,6 +60,11 @@ const ModelSchema = z.object({
   }),
   output: z.object({ urlPath: z.string() }),
   maxReferenceImages: z.number().int().positive().optional(),
+  /**
+   * Come il prompt cita l'immagine di riferimento n-esima: Seedance vuole "@Image{n}", HappyWan
+   * "Image {n}" (vedi la descrizione del campo prompt sulla pagina del modello).
+   */
+  referenceLabel: z.string().default("@Image{n}"),
   /** Lunghezza massima del prompt accettata dall'endpoint: oltre, le sezioni meno importanti vengono tolte. */
   maxPromptChars: z.number().int().positive().optional(),
   pricing: z.object({

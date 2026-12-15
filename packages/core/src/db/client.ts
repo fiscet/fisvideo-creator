@@ -1,10 +1,13 @@
 import Database from "better-sqlite3";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
+import { randomUUID } from "node:crypto";
 
 export type Db = Database.Database;
 
-export const MIGRATIONS: string[] = [
+export type Migration = string | ((db: Db) => void);
+
+export const MIGRATIONS: Migration[] = [
   /* 1 */ `
   CREATE TABLE elements (
     id TEXT PRIMARY KEY,
@@ -161,7 +164,106 @@ export const MIGRATIONS: string[] = [
   /* 7: regole fisse degli element, valide in ogni progetto */ `
   ALTER TABLE elements ADD COLUMN rules_json TEXT NOT NULL DEFAULT '[]';
   `,
+  /* 8: gli element appartengono a un progetto (project_id NULL = libreria da cui copiarli) */ migrateElementsToProjects,
+  /* 9: geografia per scena, tetto di spesa per scena, autorizzazioni dell'utente */ `
+  ALTER TABLE scenes ADD COLUMN use_geography INTEGER NOT NULL DEFAULT 1;
+  ALTER TABLE projects ADD COLUMN scene_budget_usd REAL;
+  `,
+  /* 10: i controlli restano (con il loro costo) anche quando l'asset controllato viene cancellato */ rebuildReviewsKeepCost,
 ];
+
+/** Prima della 10 cancellare un asset cancellava i suoi controlli, e con loro la spesa registrata. */
+function rebuildReviewsKeepCost(db: Db): void {
+  db.exec(`
+  CREATE TABLE reviews_new (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    scene_id TEXT REFERENCES scenes(id) ON DELETE SET NULL,
+    asset_id TEXT REFERENCES assets(id) ON DELETE SET NULL,
+    related_asset_id TEXT REFERENCES assets(id) ON DELETE SET NULL,
+    batch_id TEXT NOT NULL,
+    target TEXT NOT NULL,
+    judge_id TEXT NOT NULL,
+    endpoint TEXT,
+    request_id TEXT,
+    prompt TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL,
+    verdict TEXT,
+    issues_json TEXT NOT NULL DEFAULT '[]',
+    raw TEXT,
+    cost_usd REAL NOT NULL DEFAULT 0,
+    error TEXT,
+    created_at TEXT NOT NULL,
+    finished_at TEXT
+  );
+  INSERT INTO reviews_new SELECT id, project_id, scene_id, asset_id, related_asset_id, batch_id, target, judge_id, endpoint, request_id, prompt,
+    status, verdict, issues_json, raw, cost_usd, error, created_at, finished_at FROM reviews;
+  DROP TABLE reviews;
+  ALTER TABLE reviews_new RENAME TO reviews;
+  CREATE INDEX idx_reviews_asset ON reviews(asset_id, created_at);
+  CREATE INDEX idx_reviews_batch ON reviews(batch_id);
+  `);
+}
+
+const MENTION_RE = /(?<![\w@.])@([a-z0-9]+(?:-[a-z0-9]+)*)/gi;
+
+/**
+ * Ricostruisce la tabella elements con project_id e un handle unico per progetto.
+ * Ogni element passa al progetto le cui scene lo citano; se lo citano più progetti, ognuno
+ * ne riceve una copia (stesse immagini). Quelli mai citati restano in libreria (project_id NULL).
+ */
+function migrateElementsToProjects(db: Db): void {
+  db.exec(`
+  CREATE TABLE elements_new (
+    id TEXT PRIMARY KEY,
+    project_id TEXT REFERENCES projects(id) ON DELETE CASCADE,
+    handle TEXT NOT NULL,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    voice_id TEXT,
+    rules_json TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  INSERT INTO elements_new (id, project_id, handle, name, kind, description, voice_id, rules_json, created_at, updated_at)
+    SELECT id, NULL, handle, name, kind, description, voice_id, rules_json, created_at, updated_at FROM elements;
+  DROP TABLE elements;
+  ALTER TABLE elements_new RENAME TO elements;
+  CREATE UNIQUE INDEX idx_elements_project_handle ON elements(COALESCE(project_id, ''), handle);
+  CREATE INDEX idx_elements_project ON elements(project_id);
+  `);
+  const scenes = db
+    .prepare("SELECT project_id, visual_prompt, motion_prompt, camera, action_start, action_end, continuity_json, must_not_json FROM scenes")
+    .all() as Record<string, string>[];
+  const mentionsByProject = new Map<string, Set<string>>();
+  for (const s of scenes) {
+    const text = [s.visual_prompt, s.motion_prompt, s.camera, s.action_start, s.action_end, s.continuity_json, s.must_not_json].join("\n");
+    const set = mentionsByProject.get(s.project_id!) ?? new Set<string>();
+    for (const m of text.matchAll(MENTION_RE)) set.add(m[1]!.toLowerCase());
+    mentionsByProject.set(s.project_id!, set);
+  }
+  const elements = db.prepare("SELECT * FROM elements").all() as Record<string, string | null>[];
+  const images = db.prepare("SELECT * FROM element_images WHERE element_id = ?");
+  const insertElement = db.prepare(
+    "INSERT INTO elements (id, project_id, handle, name, kind, description, voice_id, rules_json, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+  );
+  const insertImage = db.prepare(
+    "INSERT INTO element_images (id, element_id, url, local_path, hosted_url, role, position, asset_id) VALUES (?,?,?,?,?,?,?,?)",
+  );
+  for (const el of elements) {
+    const projects = [...mentionsByProject.entries()].filter(([, set]) => set.has(el.handle!)).map(([pid]) => pid);
+    if (!projects.length) continue;
+    db.prepare("UPDATE elements SET project_id = ? WHERE id = ?").run(projects[0], el.id);
+    for (const pid of projects.slice(1)) {
+      const copyId = randomUUID();
+      insertElement.run(copyId, pid, el.handle, el.name, el.kind, el.description, el.voice_id, el.rules_json, el.created_at, el.updated_at);
+      for (const img of images.all(el.id) as Record<string, string | number | null>[]) {
+        insertImage.run(randomUUID(), copyId, img.url, img.local_path, img.hosted_url, img.role, img.position, img.asset_id);
+      }
+    }
+  }
+}
 
 export function openDb(path: string): Db {
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
@@ -177,12 +279,24 @@ export function migrate(db: Db): void {
   const row = db.prepare("SELECT MAX(version) AS v FROM schema_version").get() as { v: number | null };
   let current = row.v ?? 0;
   while (current < MIGRATIONS.length) {
-    const sql = MIGRATIONS[current]!;
+    const step = MIGRATIONS[current]!;
     const next = current + 1;
-    db.transaction(() => {
-      db.exec(sql);
-      db.prepare("INSERT INTO schema_version (version) VALUES (?)").run(next);
-    })();
+    // Le migrazioni in codice ricostruiscono tabelle: i vincoli esterni vanno sospesi (fuori dalla transazione).
+    const rebuild = typeof step === "function";
+    if (rebuild) db.pragma("foreign_keys = OFF");
+    try {
+      db.transaction(() => {
+        if (typeof step === "function") step(db);
+        else db.exec(step);
+        db.prepare("INSERT INTO schema_version (version) VALUES (?)").run(next);
+      })();
+    } finally {
+      if (rebuild) db.pragma("foreign_keys = ON");
+    }
+    if (rebuild) {
+      const broken = db.pragma("foreign_key_check") as unknown[];
+      if (broken.length) throw new Error(`Migrazione ${next}: ${broken.length} riferimenti non validi dopo la ricostruzione.`);
+    }
     current = next;
   }
 }

@@ -182,12 +182,38 @@ function lastJsonObject(text: string): Record<string, unknown> | null {
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v.trim() && !Number.isNaN(Number(v)) ? Number(v) : null);
 
 /**
+ * Risposta JSON troncata (il giudice ha esaurito i token): recupera il verdetto dichiarato e i
+ * controlli completi letti fin lì. Un "fail" troncato resta "fail" con i problemi trovati; un "pass"
+ * troncato diventa "unknown", perché i controlli mancanti non sono stati visti.
+ */
+export function salvageTruncatedJudge(text: string): ReturnType<typeof parseJudgeOutput> | null {
+  const m = /"verdict"\s*:\s*"(pass|fail)"/i.exec(text);
+  if (!m) return null;
+  const checks: { rule: string; ok: boolean | "n/a"; evidence: string }[] = [];
+  const re = /\{\s*"rule"\s*:\s*"((?:[^"\\]|\\.)*)"\s*,\s*"ok"\s*:\s*(true|false|null|"[^"]*")\s*,\s*"evidence"\s*:\s*"((?:[^"\\]|\\.)*)"\s*\}/g;
+  for (const c of text.matchAll(re)) {
+    const raw = (c[2] ?? "").replace(/"/g, "").toLowerCase();
+    const ok: boolean | "n/a" = raw === "true" ? true : raw === "false" ? false : "n/a";
+    checks.push({ rule: c[1] ?? "", ok, evidence: c[3] ?? "" });
+  }
+  const issues: ReviewIssue[] = checks
+    .filter((c) => c.ok === false)
+    .map((c) => ({ tStart: null, tEnd: null, category: "invariant", severity: "high" as const, description: `Regola fissa violata: ${c.rule}${c.evidence ? ` (${c.evidence})` : ""}` }));
+  issues.push({ tStart: null, tEnd: null, category: "other", severity: "low", description: "Risposta del giudice troncata: controlli incompleti." });
+  const said = (m[1] ?? "").toLowerCase();
+  const verdict: Verdict = said === "fail" || issues.some((i) => i.severity !== "low") ? "fail" : "unknown";
+  return { verdict, issues, structured: false, checks };
+}
+
+/**
  * Legge la risposta di un giudice. Il verdetto finale è "fail" se il giudice boccia o segnala
  * almeno un problema di gravità alta o media; "pass" solo con problemi lievi o nessuno.
  */
 export function parseJudgeOutput(text: string): { verdict: Verdict; issues: ReviewIssue[]; structured: boolean; checks: { rule: string; ok: boolean | "n/a"; evidence: string }[] } {
   const obj = lastJsonObject(text);
   if (!obj) {
+    const salvaged = salvageTruncatedJudge(text);
+    if (salvaged) return salvaged;
     const fail = /\bFAIL\b/.test(text);
     const pass = /\bPASS\b/.test(text);
     return { verdict: fail ? "fail" : pass ? "pass" : "unknown", issues: [], structured: false, checks: [] };

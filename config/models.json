@@ -1,8 +1,8 @@
 {
   "defaults": {
     "keyframe": "nano-banana-3-edit",
-    "clip": "seedance-2-i2v",
-    "clipFinal": "seedance-2-i2v",
+    "clip": "happy-wan-i2v-480p",
+    "clipFinal": "happy-wan-i2v",
     "voiceover": "eleven-v3-tts",
     "sfx": "eleven-sfx",
     "voice": "Sarah"
@@ -203,9 +203,9 @@
       "maxReferenceImages": 12,
       "pricing": {
         "unit": "second",
-        "usd": 0.22,
-        "verified": false,
-        "note": "Seedance 2.5 su fal è token-based: il costo varia con risoluzione e durata. 0,22 $/s è solo una stima conservativa locale; verificare il costo mostrato da fal prima di generare. Audio nativo incluso senza sovrapprezzo dichiarato."
+        "usd": 0.21,
+        "verified": true,
+        "note": "Token-based: 480p 9:16 4 s = 38.830 token x 0,0000214 $ = 0,83 $ (estimate_cost di fal, 14/12/2026), circa 0,21 $/s. A 720p costa circa il doppio."
       }
     },
     {
@@ -283,7 +283,7 @@
         "unit": "second",
         "usd": 0.08,
         "verified": true,
-        "note": "0,08 $/s a 768p (No 0,05, 1080p 0,16). Audio nativo generato insieme al video. Frame finale con end_image_url. Espansione del prompt disattivata: i prompt compilati dalla scaletta sono già precisi e l'espansione può aggiungere azioni non richieste."
+        "note": "0,08 $/s a 768p (480p 0,05, 1080p 0,16). Audio nativo generato insieme al video. Frame finale con end_image_url. Espansione del prompt disattivata: i prompt compilati dalla scaletta sono già precisi e l'espansione può aggiungere azioni non richieste."
       }
     },
     {
@@ -315,6 +315,154 @@
         "verified": true,
         "note": "0,05 $/s a 480p secondo get_pricing di fal (12/12/2026). Stesso modello delle clip finali: la bozza anticipa movimento e fisica a costo minore."
       }
+    },
+    {
+      "id": "happy-wan-i2v-480p",
+      "label": "HappyWan, image-to-video 480p (bozze)",
+      "provider": "fal",
+      "kind": "video",
+      "endpoint": "alibaba/happy-wan/image-to-video",
+      "input": {
+        "prompt": "prompt",
+        "startImage": "start_image_url",
+        "endImage": "end_image_url",
+        "duration": {
+          "field": "duration",
+          "min": 2,
+          "max": 45
+        },
+        "aspectRatio": "aspect_ratio",
+        "fixed": {
+          "resolution": "480p",
+          "audio": false
+        }
+      },
+      "output": {
+        "urlPath": "video.url"
+      },
+      "pricing": {
+        "unit": "second",
+        "usd": 0.05,
+        "verified": true,
+        "note": "0,05 $/s a 480p (estimate_cost di fal, 14/12/2026). Primo e ultimo frame, durata libera 2-45 s: niente secondi pagati e tagliati. Audio disattivato: suoni e musica in montaggio."
+      }
+    },
+    {
+      "id": "happy-wan-i2v",
+      "label": "HappyWan, image-to-video 720p",
+      "provider": "fal",
+      "kind": "video",
+      "endpoint": "alibaba/happy-wan/image-to-video",
+      "input": {
+        "prompt": "prompt",
+        "startImage": "start_image_url",
+        "endImage": "end_image_url",
+        "duration": {
+          "field": "duration",
+          "min": 2,
+          "max": 45
+        },
+        "aspectRatio": "aspect_ratio",
+        "fixed": {
+          "resolution": "720p",
+          "audio": false
+        }
+      },
+      "output": {
+        "urlPath": "video.url"
+      },
+      "pricing": {
+        "unit": "second",
+        "usd": 0.1,
+        "verified": true,
+        "note": "0,10 $/s a 720p (estimate_cost di fal, 14/12/2026). Primo e ultimo frame."
+      }
+    },
+    {
+      "id": "happy-wan-r2v-480p",
+      "label": "HappyWan, reference-to-video 480p",
+      "provider": "fal",
+      "kind": "video",
+      "endpoint": "alibaba/happy-wan/reference-to-video",
+      "input": {
+        "prompt": "prompt",
+        "referenceImages": {
+          "field": "reference_image_urls",
+          "mode": "array"
+        },
+        "referenceVideos": {
+          "field": "reference_video_urls",
+          "mode": "array"
+        },
+        "referenceAudio": {
+          "field": "reference_audio_urls",
+          "mode": "array"
+        },
+        "duration": {
+          "field": "duration",
+          "min": 2,
+          "max": 45
+        },
+        "aspectRatio": "aspect_ratio",
+        "fixed": {
+          "resolution": "480p",
+          "audio": false
+        }
+      },
+      "output": {
+        "urlPath": "video.url"
+      },
+      "maxReferenceImages": 12,
+      "pricing": {
+        "unit": "second",
+        "usd": 0.05,
+        "verified": true,
+        "note": "0,05 $/s a 480p; i secondi dei video di riferimento si pagano in aggiunta. Il keyframe è Image 1, le foto degli element seguono."
+      },
+      "referenceLabel": "Image {n}"
+    },
+    {
+      "id": "happy-wan-r2v",
+      "label": "HappyWan, reference-to-video 720p",
+      "provider": "fal",
+      "kind": "video",
+      "endpoint": "alibaba/happy-wan/reference-to-video",
+      "input": {
+        "prompt": "prompt",
+        "referenceImages": {
+          "field": "reference_image_urls",
+          "mode": "array"
+        },
+        "referenceVideos": {
+          "field": "reference_video_urls",
+          "mode": "array"
+        },
+        "referenceAudio": {
+          "field": "reference_audio_urls",
+          "mode": "array"
+        },
+        "duration": {
+          "field": "duration",
+          "min": 2,
+          "max": 45
+        },
+        "aspectRatio": "aspect_ratio",
+        "fixed": {
+          "resolution": "720p",
+          "audio": false
+        }
+      },
+      "output": {
+        "urlPath": "video.url"
+      },
+      "maxReferenceImages": 12,
+      "pricing": {
+        "unit": "second",
+        "usd": 0.1,
+        "verified": true,
+        "note": "0,10 $/s a 720p (estimate_cost di fal, 14/12/2026); i secondi dei video di riferimento si pagano in aggiunta."
+      },
+      "referenceLabel": "Image {n}"
     }
   ],
   "routing": {
@@ -363,7 +511,7 @@
           "model": "google/gemini-3.1-pro-preview",
           "reasoning": true,
           "temperature": 0.2,
-          "max_tokens": 4000
+          "max_tokens": 16000
         }
       },
       "output": {
@@ -392,7 +540,7 @@
           "model": "google/gemini-3.1-pro-preview",
           "reasoning": true,
           "temperature": 0.2,
-          "max_tokens": 4000
+          "max_tokens": 16000
         }
       },
       "output": {

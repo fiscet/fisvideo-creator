@@ -62,6 +62,10 @@ export const SceneInputSchema = z.object({
     .describe(
       "Compito d'attore per chi reagisce o recita: direzione di scena, motivo, obiettivo, ostacolo, tattica con lo sguardo come azione. Niente aggettivi di emozione.",
     ),
+  useGeography: z
+    .boolean()
+    .default(true)
+    .describe("false se la scena è in un luogo diverso da quello descritto in geography (es. la villa in un film ambientato sulla strada): geografia e regole fisse non entrano nei suoi prompt"),
 });
 
 export const StoryboardSchema = z.object({
