@@ -92,7 +92,7 @@ describe("production flow with a fake provider", () => {
     const clipReq = provider.submissions.at(-1)!.request;
     expect(clipReq.startImageUrl).toMatch(/^mock:\/\/upload\//);
     expect(clipReq.prompt).toMatch(/^Start exactly from the given first frame[^\n]*\nMila solleva il peluche\n/);
-    expect(clipReq.prompt).toContain("No on-screen text or logos.");
+    expect(clipReq.prompt).toContain("free of text and logos");
     // the style is already in the first frame: it is not repeated in the clip prompt
     expect(clipReq.prompt).not.toContain("Style:");
     expect(clip!.modelId).toBe("h3-max-i2v-480p");
@@ -345,7 +345,7 @@ describe("project folders", () => {
     const b = studio.createProject({ name: "il prato magico citta" });
     expect(a.folder).toBe("il-prato-magico-citta");
     expect(b.folder).toBe("il-prato-magico-citta-2");
-    expect(readdirSync(join(paths.projectsDir, a.folder!)).sort()).toEqual(["audio", "bible.md", "images", "video"]);
+    expect(readdirSync(join(paths.projectsDir, a.folder!)).sort()).toEqual(["audio", "bible.md", "images", "scenes.md", "video"]);
     // renaming the project does not move the folder
     expect(studio.updateProject(a.id, { name: "Altro nome" }).folder).toBe("il-prato-magico-citta");
   });

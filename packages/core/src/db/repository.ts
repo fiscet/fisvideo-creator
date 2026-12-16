@@ -12,6 +12,7 @@ import type {
   GenerationStatus,
   Blocking,
   ContinuityState,
+  ProjectConfig,
   Project,
   Review,
   ReviewIssue,
@@ -58,6 +59,7 @@ export interface SceneInput {
   blocking?: Blocking | null;
   acting?: string;
   useGeography?: boolean;
+  tags?: string[];
 }
 
 export interface ReviewFilter {
@@ -151,6 +153,7 @@ interface ProjectRow {
   geography: string;
   invariants_json: string;
   scene_budget_usd: number | null;
+  config_json: string;
   created_at: string;
 }
 interface SceneRow {
@@ -178,6 +181,7 @@ interface SceneRow {
   blocking_json: string | null;
   acting: string;
   use_geography: number;
+  tags_json: string;
 }
 interface ReviewRow {
   id: string;
@@ -454,14 +458,14 @@ export class Repository {
 
   updateProject(
     id: string,
-    patch: Partial<Pick<Project, "name" | "brief" | "aspectRatio" | "styleNote" | "budgetUsd" | "sceneBudgetUsd" | "geography" | "invariants">>,
+    patch: Partial<Pick<Project, "name" | "brief" | "aspectRatio" | "styleNote" | "budgetUsd" | "sceneBudgetUsd" | "geography" | "invariants" | "config">>,
   ): Project {
     const p = this.getProject(id);
     if (!p) throw new Error(`Project not found: ${id}`);
     const next = { ...p, ...patch };
     this.db
       .prepare(
-        "UPDATE projects SET name=?, brief=?, aspect_ratio=?, style_note=?, budget_usd=?, scene_budget_usd=?, geography=?, invariants_json=? WHERE id=?",
+        "UPDATE projects SET name=?, brief=?, aspect_ratio=?, style_note=?, budget_usd=?, scene_budget_usd=?, geography=?, invariants_json=?, config_json=? WHERE id=?",
       )
       .run(
         next.name,
@@ -472,6 +476,7 @@ export class Repository {
         next.sceneBudgetUsd,
         next.geography,
         JSON.stringify(next.invariants ?? []),
+        JSON.stringify(next.config ?? {}),
         id,
       );
     return this.getProject(id)!;
@@ -489,6 +494,7 @@ export class Repository {
       geography: r.geography ?? "",
       invariants: parseJson<string[]>(r.invariants_json, []),
       sceneBudgetUsd: r.scene_budget_usd ?? null,
+      config: parseJson<ProjectConfig>(r.config_json, {}),
       createdAt: r.created_at,
     };
   }
@@ -507,8 +513,8 @@ export class Repository {
           .prepare(
             `INSERT INTO scenes (id, project_id, position, title, duration_s, visual_prompt, motion_prompt, camera, voiceover, sfx,
                shot_type, action_start, action_end, continuity_json, must_not_json, transition, screen_direction, blocking_json, acting,
-               use_geography)
-             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+               use_geography, tags_json)
+             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
           )
           .run(
             randomUUID(),
@@ -531,6 +537,7 @@ export class Repository {
             s.blocking ? JSON.stringify(s.blocking) : null,
             s.acting ?? "",
             s.useGeography === false ? 0 : 1,
+            JSON.stringify(s.tags ?? []),
           );
       });
     })();
@@ -563,7 +570,7 @@ export class Repository {
       .prepare(
         `UPDATE scenes SET title=?, duration_s=?, visual_prompt=?, motion_prompt=?, camera=?, voiceover=?, sfx=?,
            shot_type=?, action_start=?, action_end=?, continuity_json=?, must_not_json=?, transition=?, screen_direction=?,
-           blocking_json=?, acting=?, use_geography=? WHERE id=?`,
+           blocking_json=?, acting=?, use_geography=?, tags_json=? WHERE id=?`,
       )
       .run(
         patch.title ?? row.title,
@@ -583,6 +590,7 @@ export class Repository {
         patch.blocking !== undefined ? (patch.blocking ? JSON.stringify(patch.blocking) : null) : row.blocking_json,
         patch.acting ?? row.acting,
         patch.useGeography !== undefined ? (patch.useGeography ? 1 : 0) : row.use_geography,
+        patch.tags !== undefined ? JSON.stringify(patch.tags) : row.tags_json,
         id,
       );
     return this.getScene(id)!;
@@ -631,6 +639,7 @@ export class Repository {
       blocking: parseJson<Blocking | null>(r.blocking_json, null),
       acting: r.acting ?? "",
       useGeography: r.use_geography !== 0,
+      tags: parseJson<string[]>(r.tags_json, []),
       status,
     };
   }

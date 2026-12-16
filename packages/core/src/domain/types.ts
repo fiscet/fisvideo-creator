@@ -53,6 +53,23 @@ export interface Element {
   updatedAt: string;
 }
 
+/**
+ * Structured project settings that the code reads (the third source next to the columns of `projects`:
+ * aspect ratio and budgets stay in their columns, nothing here repeats them). Validated in project-config.ts.
+ */
+export interface ProjectConfig {
+  /** 2 = the project uses the three documents and the prompt compiler rules (bible.md, scenes.md, generation-rules.md). Absent = legacy. */
+  docsVersion?: 2;
+  /** Model id used for keyframes when the call names none (before routing and global defaults). */
+  defaultImageModel?: string;
+  /** Model id used for clips when the call names no model and no quality. */
+  defaultVideoModel?: string;
+  /** E.g. "480p": sent to models that declare a resolution field; informational for the others. */
+  defaultResolution?: string;
+  /** Soft limit of the clip prompt for this project (default: CLIP_PROMPT_MAX). */
+  clipPromptMaxChars?: number;
+}
+
 export interface Project {
   id: string;
   name: string;
@@ -74,6 +91,7 @@ export interface Project {
   invariants: string[];
   /** Spending cap per single scene (keyframe + clip). null = no cap. */
   sceneBudgetUsd: number | null;
+  config: ProjectConfig;
   createdAt: string;
 }
 
@@ -200,6 +218,11 @@ export interface Scene {
     * place, e.g. the villa in a film set mostly on the road).
    */
   useGeography: boolean;
+  /**
+   * Location scopes of the scene (e.g. ["road"], ["villa"]): the rules tagged with a scope apply only to
+   * scenes that carry it. Without tags a scene follows `useGeography` (legacy behaviour).
+   */
+  tags: string[];
   /** Asset ids (not generation ids). */
   approvedKeyframeId: string | null;
   approvedClipId: string | null;

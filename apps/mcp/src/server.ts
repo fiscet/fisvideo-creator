@@ -2,7 +2,7 @@ import { readFile, stat } from "node:fs/promises";
 import { McpServer } from "@modelcontextprotocol/server";
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import * as z from "zod/v4";
-import { createStudio, StudioError, SceneInputSchema, type Generation, type QaReport, type Studio } from "@fisvideo/core";
+import { createStudio, StudioError, SceneInputSchema, ProjectConfigSchema, DOC_KINDS, type Generation, type QaReport, type Studio } from "@fisvideo/core";
 
 /**
  * MCP adapter: no business logic here. Every tool calls the `Studio` service of
@@ -59,6 +59,10 @@ const GenOptions = {
     .boolean()
     .optional()
     .describe("Clips only: explicitly allows starting from an image without a passing QA check. Use only for tests or references already verified outside the system."),
+  extraInstructions: z
+    .string()
+    .optional()
+    .describe("Keyframe and clip: extra instructions for this generation only. Lowest priority: the compiler reports any conflict with the project or scene rules instead of resolving it."),
   allowNoProductReference: z
     .boolean()
     .optional()
@@ -67,12 +71,12 @@ const GenOptions = {
 
 /** Working instructions sent to the client: the method that avoids spending on wrong clips. */
 const INSTRUCTIONS = `FisVideoCreator produces multi-scene videos. Mandatory method, in this order:
-1. Read the bible (get_bible). Every decision by the user becomes a rule in the right section (update_bible): no diary or history, the bible says what the film is, not how it got there.
+1. Read the documents: the bible, the scenes and the generation_rules (get_bible with doc). Every decision by the user becomes a rule in the right document and section (update_bible with doc): no diary or history. Each fact lives in one place: identity in the bible, scene instructions in scenes, engine rules in generation_rules, numbers (budget, cap, models, limits) in the project config (update_project). Run lint_docs after editing them.
 2. Elements: they belong to the project (upsert_element with projectId, list_elements with projectId; copy_element to reuse one). Before generating, check that every reference image respects the element's rules: a reference that contradicts them always wins over the text (e.g. sunglasses on the head in the sheet = double sunglasses in the clips).
 3. Location geography and fixed rules (invariants) with update_project. They apply to scenes with useGeography true; a scene in another place has useGeography false.
 4. Shot list (save_storyboard): a single action per clip. A complex action (a car starting while someone grabs an object) is split into 2-3 short shots with a cut on the action: no model handles it in a single take. motionPrompt describes only what moves, in a few lines; the movement rules of the scene (the car only goes forward, nobody enters the frame) go in mustNot. Fix the errors from review_storyboard; use storyboard_grid to have the user approve the sequence.
 5. Keyframe: generate → analyze → look at the enlarged image yourself (driving side, badges, duplicated objects, scale, lane) → show it to the user. Approve only with a pass verdict; a waiver (overrideReason) is valid only with the user's exact words in userApproval.
-6. Clip: the default is image-to-video, with the approved keyframe as the locked first frame. Reference-to-video models recompose the scene: only if the user chooses them. If a product changes state, endAssetId (a correct last frame) and a small movement are needed. The clip prompt is short by construction (at most 1,500 characters): do not add rules.
+6. Prompts are compiled by the code, not by you: estimate_cost with preview: true shows the final prompt, what went into it and why, the elements and reference images, and any conflict between instructions. Fix conflicts and warnings at the source (documents or scene), never by trimming. Clip: the default is image-to-video, with the approved keyframe as the locked first frame. Reference-to-video models recompose the scene: only if the user chooses them. If a product changes state, endAssetId (a correct last frame) and a small movement are needed. The clip prompt is short by construction (at most 1,500 characters): do not add rules.
 7. Pilot test: with a model never approved in the project, generate ONE clip, check it (analyze + contact sheet that you look at yourself) and show it to the user. Only after their approval are the others generated.
 8. Spending: only the user raises the budget and the per-scene cap (userApproval). If a scene reaches the cap, do not regenerate: rethink the shot and ask.
 9. After two consecutive approved clips, run check_cut on the cut.
@@ -276,6 +280,11 @@ export function buildServer(studio: Studio): McpServer {
           .describe(
             "Fixed rules of the place, written in English and verifiable by eye (e.g. 'The car always stops in the right-hand lane'). They go into the keyframe prompts of scenes with useGeography and the judges check them one by one. They do not go into clip prompts: the movement rules of a scene go in its mustNot.",
           ),
+        config: ProjectConfigSchema.partial()
+          .optional()
+          .describe(
+            "Structured settings, merged key by key (null removes a key): docsVersion 2 (use the three documents), defaultImageModel, defaultVideoModel, defaultResolution, clipPromptMaxChars, promptSources (which sections of the documents go into the prompts, for which scenes and stages), checkSources (which sections the quality judges read as rules).",
+          ),
         userApproval: z
           .string()
           .optional()
@@ -284,34 +293,58 @@ export function buildServer(studio: Studio): McpServer {
     },
     ({ projectId, userApproval, ...patch }) => run(() => json(studio.updateProject(projectId, patch, { userApproval }))),
   );
+  const DocSchema = z.enum(DOC_KINDS as ["bible", "scenes", "generation_rules"]).describe("bible = identity and permanent rules; scenes = the shot list scene by scene; generation_rules = how the engine works (project file, else the shared config/generation_rules.md).");
   server.registerTool(
     "get_bible",
     {
       description:
-        "Reads the project bible (data/projects/<folder>/bible.md): settings and elements always up to date from the database, plus the free sections (concept and tone, characters, visual style, brand, audio, models, rules and prohibitions, decisions). Read it at the start of a session before working on a project.",
-      inputSchema: z.object({ projectId: z.string() }),
+        "Reads one of the three project documents (default: the Bible). A project that uses them returns the hand-written Markdown exactly as it is; an older project returns its bible with the settings and elements block regenerated from the database. Read the Bible and the scenes at the start of a session; read generation_rules before generating.",
+      inputSchema: z.object({ projectId: z.string(), doc: DocSchema.optional().describe("Default: bible.") }),
     },
-    ({ projectId }) => run(async () => ({ content: [{ type: "text", text: (await studio.getBible(projectId)).markdown }] })),
+    ({ projectId, doc }) => run(async () => ({ content: [{ type: "text", text: (await studio.getDoc(projectId, doc ?? "bible")).markdown }] })),
   );
   server.registerTool(
     "update_bible",
     {
       description:
-        "Writes into the project bible every decision taken (style, brand, audio, chosen models, prohibitions, reasons). With section it updates only that section (## Title), creating it if missing; mode replace overwrites, append adds at the end. Without section it replaces the whole document. The automatic block cannot be edited: it is regenerated.",
+        "Writes into one of the three project documents (default: the Bible). With section it updates only the section with that title, creating it if missing; mode replace overwrites, append adds at the end. Without section it replaces the whole document. Keep each fact in one document: permanent identity and rules in the bible, scene-specific instructions in scenes, engine rules in generation_rules. Budgets, formats and default models are not written here: use update_project (config).",
       inputSchema: z.object({
         projectId: z.string(),
-        section: z.string().optional().describe("Section title, e.g. 'Brand', 'Audio and music', 'Decisions'."),
-        content: z.string().min(1).describe("Markdown of the section (without the ## title)."),
+        doc: DocSchema.optional().describe("Default: bible."),
+        section: z.string().optional().describe("Section title, e.g. 'Brand identity' or 'S7. The dash for the handbag'."),
+        content: z.string().min(1).describe("Markdown of the section (without the heading)."),
         mode: z.enum(["replace", "append"]).optional().describe("Default: replace."),
       }),
     },
-    ({ projectId, ...input }) => run(async () => json(await studio.updateBible(projectId, input))),
+    ({ projectId, doc, ...input }) => run(async () => json(await studio.updateDoc(projectId, doc ?? "bible", input))),
+  );
+  server.registerTool(
+    "lint_docs",
+    {
+      description:
+        "Checks the three project documents against each other, the shot list, the database and the project config: sections the prompt map points to that do not exist, scenes missing from scenes.md, instructions repeated across documents or repeating database rules, budgets or limits written in prose that differ from the config, prompt-bound text that is not in English, and Bible prohibitions that a scene contradicts. Reports only; nothing is changed.",
+      inputSchema: z.object({ projectId: z.string() }),
+    },
+    ({ projectId }) => run(() => json(studio.lintDocs(projectId))),
+  );
+  server.registerTool(
+    "import_project_config",
+    {
+      description:
+        "Reads project_config.json from the project folder and applies it to the database (format, budget, per-scene cap, default models and resolution). Without apply it only reports what would change. The database stays the single source: the file is an import, not read again. Raising a budget or cap still requires userApproval.",
+      inputSchema: z.object({
+        projectId: z.string(),
+        apply: z.boolean().optional().describe("Default false: report only."),
+        userApproval: z.string().optional().describe("The user's exact words, only if the import raises the budget or the per-scene cap."),
+      }),
+    },
+    ({ projectId, apply, userApproval }) => run(() => json(studio.importProjectConfig(projectId, { apply, userApproval }))),
   );
   server.registerTool("list_projects", { description: "Lists the projects.", inputSchema: z.object({}) }, () => run(() => json(studio.listProjects())));
   server.registerTool(
     "get_project",
     { description: "State of the project: scenes, state of each one, total duration, spending and remaining budget.", inputSchema: z.object({ projectId: z.string() }) },
-    ({ projectId }) => run(() => json(studio.getProjectSummary(projectId))),
+    ({ projectId }) => run(() => json({ ...studio.getProjectSummary(projectId), config: studio.getConfig(projectId) })),
   );
   server.registerTool(
     "save_storyboard",
@@ -411,10 +444,12 @@ export function buildServer(studio: Studio): McpServer {
   server.registerTool(
     "estimate_cost",
     {
-      description: "Estimates the cost of a generation WITHOUT sending it and flags whether the model's price is unverified. Call it before generate.",
-      inputSchema: z.object({ sceneId: z.string(), stage: StageSchema, ...GenOptions }),
+      description:
+        "Estimates the cost of a generation WITHOUT sending it and flags whether the model's price is unverified. Call it before generate. With preview: true (keyframe and clip) it also returns the compiled prompt exactly as it would be sent: length against the limits, which sections of the project documents and which scene fields went in (and why), what was left out, duplicates removed, conflicts between instructions, the elements and the reference images selected. Spends nothing.",
+      inputSchema: z.object({ sceneId: z.string(), stage: StageSchema, preview: z.boolean().optional().describe("Return the full compiled-prompt report."), ...GenOptions }),
     },
-    ({ sceneId, stage, ...opts }) => run(async () => json(await studio.estimate(sceneId, stage, opts))),
+    ({ sceneId, stage, preview, ...opts }) =>
+      run(async () => json(preview ? await studio.previewPrompt(sceneId, stage, opts) : await studio.estimate(sceneId, stage, opts))),
   );
   server.registerTool(
     "generate",
@@ -426,6 +461,10 @@ export function buildServer(studio: Studio): McpServer {
         stage: StageSchema,
         ...GenOptions,
         maxCostUsd: z.number().positive().optional().describe("Spending cap for this call."),
+        allowLongPrompt: z
+          .boolean()
+          .optional()
+          .describe("Clips: send a compiled prompt that is longer than the project's limit (700 characters by default) even though the compiler could not shorten it. Only on the user's explicit request, with their words in userApproval. Otherwise shorten the scene text or split the shot."),
         allowOverBudget: z.boolean().optional().describe("Allows exceeding the project budget or the scene cap. Only on the user's explicit request, with userApproval."),
         userApproval: z
           .string()

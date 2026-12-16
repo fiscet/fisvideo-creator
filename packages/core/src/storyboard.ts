@@ -62,6 +62,10 @@ export const SceneInputSchema = z.object({
     .describe(
       "Acting task for whoever reacts or performs: stage direction, motive, goal, obstacle, tactic with the gaze as an action. No emotion adjectives.",
     ),
+  tags: z
+    .array(z.string().regex(/^[a-z0-9][a-z0-9_-]*$/i))
+    .default([])
+    .describe("Location scopes of the scene (e.g. [\"road\"], [\"villa\"]): rules tagged with a scope apply only to scenes that carry it"),
   useGeography: z
     .boolean()
     .default(true)

@@ -44,7 +44,7 @@ Restart Claude Desktop. If `npx` is not found, use its absolute path (`which npx
 
 ## Typical use
 
-1. `create_project` with brief, format, style, budget and per-scene cap (`sceneBudgetUsd`, $1.5-2 recommended for drafts). The project is born with its bible (`bible.md` in the project folder): `get_bible` reads it, `update_bible` writes every decision into it (style, brand, audio, models, prohibitions). Settings and mentioned elements update themselves from the database.
+1. `create_project` with brief, format, style, budget and per-scene cap (`sceneBudgetUsd`, $1.5-2 recommended for drafts). The project is born with the three documents (see "Project documents and prompt compiler") and its structured config.
 2. Optional: `import_asset` to bring ready-made images, audio or video into the project (Mac files or URLs), with name, description and tags. `list_assets` lists and filters them, `update_asset` changes name, description and tags.
 3. Project elements: `upsert_element` with `projectId` (rules in `rules`), or `copy_element` from the library or from another project. Check that the reference images do not contradict the rules: the model follows the image, not the text.
 4. `update_project` with the location geography (driving side, lanes, direction of travel, slope, bends, landmarks) and the fixed rules of the place (`invariants`, e.g. "The car always stops in the right-hand lane"). Scenes in another place have `useGeography: false`. `list_rules` shows all the rules and the mandatory checks of a scene.
@@ -59,6 +59,33 @@ Restart Claude Desktop. If `npx` is not found, use its absolute path (`which npx
 Where files end up: `data/projects/<project-name>/images|audio|video/`, named after the asset. The reference images of a project's elements live in `data/projects/<project-name>/elements/<handle>/`. The `data/` folder is created on the first run (`npm run seed`).
 
 Try character consistency on a single scene first, then extend.
+
+## Project documents and prompt compiler
+
+Each project is described by three Markdown documents you write by hand and one structured config. Each fact lives in exactly one of them.
+
+| Part | Where | What it holds | What it must not hold |
+|---|---|---|---|
+| **bible.md** | project folder | identity: concept, tone, visual style, characters, props, locations, brand, geography, permanent rules | scene-by-scene text, model settings, costs |
+| **scenes.md** | project folder | the shot list, one `## S<n>.` section per scene: purpose, location, camera, starting positions, action, scene constraints, ending, audio | descriptions already in the bible |
+| **generation_rules.md** | project folder, else the shared `config/generation_rules.md` | how the engine works: models and their limits, reference images, first/last frame, prompt rules, costs, approvals, pilot tests, quality control | anything specific to one project or scene |
+| **project config** | database (`projects` table + `config_json`) | format, budget, per-scene cap, default image/video model, resolution, prompt limit, `promptSources` | prose |
+
+The documents are plain prose: the code never parses meaning out of them. Read and edit them with `get_bible` / `update_bible` (argument `doc`: `bible`, `scenes` or `generation_rules`, optionally `section` = the heading). `get_project` shows the config; `update_project` (with `config`) changes it. Aspect ratio, budget and per-scene cap stay in their own columns; target duration and scene count are derived from the shot list, never stored. A hand-written `project_config.json` in the project folder can be imported once with `import_project_config` (it reports first, then applies; raising a budget still needs `userApproval`).
+
+**How a prompt is compiled** (`prompt-compiler.ts`, deterministic: same inputs, same prompt, same trace; no model involved):
+
+1. The scene's own fields (`visualPrompt`, `motionPrompt`, `camera`, `actionStart/End`, `mustNot`, blocking, continuity) are the base. The project's geography and fixed rules apply as before (`useGeography`, or the scene `tags` for rules scoped to a location).
+2. `promptSources` in the config says which **sections of the documents** are prompt-bound, for which stage (keyframe/clip), scene scope (tags), elements, element kinds, shot types or models. Everything not listed (costs, approvals, checklists, history, brand rules about post-production) is never sent to a model.
+3. Priority, strongest first: 1 permanent project rules · 2 scene constraints · 3 technical rules of the model · 4 style · 5 the user's `extraInstructions`. A lower level never overrides a higher one.
+4. Repeated text is removed (paraphrases included) and the trace says where it was kept. Conflicts between levels are reported as warnings, never resolved silently.
+5. If the prompt is over the limit (`clipPromptMaxChars`, default 700, `CLIP_PROMPT_MAX`), only non-fundamental sections go, weakest first; fundamental ones (levels 1-2) are never cut. If it is still over, `estimate_cost` warns and `generate` refuses (`prompt_over_limit`) unless `allowLongPrompt` is passed together with the user's words in `userApproval`. Over the model's own limit (`maxPromptChars`) it always refuses (`prompt_too_long`); nothing is ever truncated.
+
+**What the judges read**: the project's fixed rules, the element rules, the house rules (`config/rules.json`), the geography and the scene specification, plus the document sections listed in `checkSources` (same selectors as `promptSources`: scope, elements, stage). Items that repeat a database rule are not repeated to the judge.
+
+`estimate_cost` with `preview: true` returns all of this without spending: the final prompt, its length and limits, included sections with level and origin, dropped ones, removed duplicates, conflicts, the elements (with their rule counts) and reference images selected, which `promptSources` applied or why not, and what was deliberately not sent. The cost is the same one `estimate_cost` gives without preview. `lint_docs` checks the documents against each other, the shot list, the database and the config (missing sections, undocumented scenes, repeated instructions, budgets or limits in prose that differ from the config, Italian text in prompt-bound sections, Bible prohibitions that a scene contradicts).
+
+**Adding a project**: `create_project` writes the skeletons of `bible.md` and `scenes.md` and sets `docsVersion: 2`; write the documents, create the elements, `save_storyboard`, then add `promptSources` only for the sections that must reach the models (the sentence of `generation_rules.md` that scenes with people end with, location rules for scoped scenes), and run `lint_docs`. Projects created before this keep working unchanged (auto-block bible, no document sections in prompts) until `docsVersion: 2` is set.
 
 ## Rules and checks for every video
 

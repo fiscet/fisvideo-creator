@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { copyFile, mkdir, readFile, rename, stat, unlink, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
 import { openDb } from "./db/client.js";
@@ -22,7 +22,7 @@ import type {
   Scene,
   Stage,
 } from "./domain/types.js";
-import { blockingLine, CLIP_PROMPT_MAX, clipSections, fitSections, keyframeSections, reviewStoryboard, shotStates, type DirectionIssue, type ShotState } from "./direction.js";
+import { blockingLine, CLIP_PROMPT_MAX, clipSections, keyframeSections, reviewStoryboard, shotStates, type DirectionIssue, type ShotState } from "./direction.js";
 import { buildJudgePrompt, combineVerdicts, parseJudgeOutput, type JudgeContext } from "./qa.js";
 import { contactSheet, extractFrame as ffExtractFrame, requireFfmpeg, sideBySide } from "./frames.js";
 import { StudioError } from "./errors.js";
@@ -37,6 +37,13 @@ import { estimateCost, resolveDuration, type GenerationRequest, type MediaProvid
 import { StoryboardSchema } from "./storyboard.js";
 import { checkRules, loadHouseRules, promptRules, type HouseRule } from "./rules.js";
 import type { StudioPaths } from "./config.js";
+import { compilePrompt, type CompileResult } from "./prompt-compiler.js";
+import { configView, parseProjectConfig, type ProjectConfigFull, type ProjectConfigInput, type ProjectConfigView } from "./project-config.js";
+import { bibleTemplate, DOC_FILES, loadDocs, scenesTemplate, selectUnits, SHARED_RULES_FILE, writeSection, type DocKind, type ProjectDocs, type SourceReport } from "./project-docs.js";
+import { planConfigImport, type ConfigImportPlan } from "./config-import.js";
+import { lintDocs, type DocIssue } from "./doc-lint.js";
+import { parseSections } from "./markdown-doc.js";
+import { isDuplicate, type TextRef } from "./text-analysis.js";
 
 export interface StudioDeps {
   repo: Repository;
@@ -74,6 +81,13 @@ export interface GenerateOptions {
     * state in the scene (taken, moved, revealed). Only for explicit tests.
    */
   allowNoProductReference?: boolean;
+  /** Keyframe and clip: extra instructions of the user for this generation (lowest priority; conflicts with project or scene rules are reported). */
+  extraInstructions?: string;
+  /**
+   * Clip: sends a prompt that is longer than the project's limit (700 characters by default) even though the compiler
+   * could not shorten it. Needs userApproval with the user's words: a long prompt is the first suspect when a clip goes wrong.
+   */
+  allowLongPrompt?: boolean;
   /** Spending cap for this call. */
   maxCostUsd?: number;
   /** Allows exceeding the project budget or the scene cap. Requires userApproval. */
@@ -134,6 +148,28 @@ interface Prepared {
   estimateRequest: GenerationRequest;
   referenceCount: number;
   warnings: string[];
+  /** Problems that make the prompt unusable (e.g. over the model limit): generate refuses, estimate shows them. */
+  errors: string[];
+  /** Over the project's prompt limit after the allowed reductions. */
+  overLimit?: { length: number; limit: number };
+  /** How the prompt was compiled (keyframe and clip only). */
+  trace?: PromptPreview["compile"] & { sources: SourceReport[]; references: PromptPreview["references"]; elements: PromptPreview["elements"] };
+}
+
+/** What `estimate_cost` shows with preview: the compiled prompt and why it is what it is. No credits are spent. */
+export interface PromptPreview {
+  estimate: Estimate;
+  prompt: string;
+  length: number;
+  compile: Omit<CompileResult, "prompt">;
+  /** Elements in the scene with the rules each one carries. */
+  elements: { handle: string; kind: string; ruleCount: number; imageCount: number }[];
+  /** Reference images, in the order they are sent. */
+  references: { handle: string; role: string; imageId: string }[];
+  /** promptSources entries: selected, or left out with the reason. */
+  sources: SourceReport[];
+  /** What exists but is not sent to the model, by design. */
+  notSent: string[];
 }
 
 const ASSET_DIR: Record<AssetKind, string> = { image: "images", audio: "audio", video: "video" };
@@ -335,17 +371,26 @@ export class Studio extends EventEmitter {
     // The folder is created right away, with its three subfolders, so the project is visible on disk.
     for (const kind of ["image", "audio", "video"] as const) mkdirSync(this.assetDir(project, kind), { recursive: true });
     // Every project is born with its bible: synchronized settings and free sections to fill in.
+    // New projects use the three documents (bible.md, scenes.md, generation_rules.md in config/) and the structured config.
+    this.repo.updateProject(project.id, { config: { docsVersion: 2 } });
     const created = this.requireProject(project.id);
-    writeFileSync(this.biblePath(created), syncAutoBlock(defaultBible(created), renderAutoBlock(this.bibleAutoData(created.id))));
+    writeFileSync(this.biblePath(created), bibleTemplate(created.name));
+    writeFileSync(join(this.projectDir(created), DOC_FILES.scenes), scenesTemplate(created.name));
     return created;
   }
 
   updateProject(
     id: string,
-    patch: Partial<Pick<Project, "name" | "brief" | "aspectRatio" | "styleNote" | "budgetUsd" | "sceneBudgetUsd" | "geography" | "invariants">>,
+    patch: Partial<Pick<Project, "name" | "brief" | "aspectRatio" | "styleNote" | "budgetUsd" | "sceneBudgetUsd" | "geography" | "invariants">> & { config?: ProjectConfigInput },
     opts: { userApproval?: string } = {},
   ): Project {
     const current = this.requireProject(id);
+    // The config is merged key by key and validated; a key set to null is removed.
+    if (patch.config) {
+      const merged: Record<string, unknown> = { ...current.config, ...patch.config };
+      for (const [k, v] of Object.entries(merged)) if (v === null) delete merged[k];
+      patch = { ...patch, config: parseProjectConfig(merged) };
+    }
     // Raising (or removing) a spending cap is decided by the user, not by whoever generates.
     const raises = (next: number | null | undefined, now: number | null) =>
       next !== undefined && now !== null && (next === null || next > now);
@@ -419,6 +464,11 @@ export class Studio extends EventEmitter {
   async getBible(projectId: string): Promise<{ path: string; sections: string[]; markdown: string }> {
     const project = this.requireProject(projectId);
     const path = this.biblePath(project);
+    if (this.usesDocs(project)) {
+      // The Bible of a project that uses the three documents is hand-written: returned exactly as it is, never regenerated.
+      const md = existsSync(path) ? await readFile(path, "utf8") : "";
+      return { path, sections: parseSections(md).map((x) => x.title), markdown: md };
+    }
     let md = existsSync(path) ? await readFile(path, "utf8") : defaultBible(project);
     md = syncAutoBlock(md, renderAutoBlock(this.bibleAutoData(projectId)));
     await mkdir(dirname(path), { recursive: true });
@@ -434,6 +484,10 @@ export class Studio extends EventEmitter {
     projectId: string,
     input: { section?: string; content: string; mode?: "replace" | "append" },
   ): Promise<{ path: string; sections: string[]; section: string | null }> {
+    if (this.usesDocs(this.requireProject(projectId))) {
+      const r = await this.updateDoc(projectId, "bible", input);
+      return { path: r.path, sections: r.sections, section: null };
+    }
     const { path, markdown } = await this.getBible(projectId);
     let md: string;
     if (input.section) md = setSection(markdown, input.section, input.content, input.mode ?? "replace");
@@ -638,6 +692,17 @@ export class Studio extends EventEmitter {
       opts = { ...opts, startAssetId: (await this.extractFrame(prev.approvedClipId!, "last")).id };
     }
     const prepared = this.prepare(sceneId, stage, opts);
+    if (prepared.errors.length) throw new StudioError("prompt_too_long", `${prepared.errors.join(" ")} No request sent.`);
+    if (prepared.overLimit) {
+      if (!opts.allowLongPrompt) {
+        throw new StudioError(
+          "prompt_over_limit",
+          `The compiled prompt is ${prepared.overLimit.length} characters, over the ${prepared.overLimit.limit} limit of this project, and only fundamental sections are left. ` +
+            `Shorten the scene text (split the action into shorter shots), or ask the user whether to send it anyway (allowLongPrompt with their words in userApproval). No request sent.`,
+        );
+      }
+      this.requireUserApproval("Sending a prompt over the project's limit", opts.userApproval);
+    }
     const count = Math.max(1, Math.min(4, opts.count ?? 1));
     const estimate = this.toEstimate(prepared, count);
 
@@ -1207,6 +1272,158 @@ export class Studio extends EventEmitter {
     return { generation, absPath, mimeType: mimeFor(absPath) };
   }
 
+
+  // ───────────────────────── Project documents, config and prompt compiler ─────────────────────────
+
+  private projectDir(project: Project): string {
+    return join(this.paths.projectsDir, this.projectFolder(project));
+  }
+
+  private sharedRulesPath(): string {
+    return join(this.paths.rootDir, "config", SHARED_RULES_FILE);
+  }
+
+  private loadProjectDocs(project: Project): ProjectDocs {
+    return loadDocs(this.projectDir(project), this.sharedRulesPath());
+  }
+
+  private usesDocs(project: Project): boolean {
+    return (project.config as ProjectConfigFull).docsVersion === 2;
+  }
+
+  /** The structured configuration of a project (stored settings plus what is derived from the scenes). */
+  getConfig(projectId: string): ProjectConfigView {
+    const project = this.requireProject(projectId);
+    return configView(project, this.repo.listScenes(projectId));
+  }
+
+  /**
+   * Imports project_config.json (project folder) into the database. Without `apply` it only reports. Raising a budget
+   * or a cap goes through the usual user approval; the file is never read again afterwards.
+   */
+  importProjectConfig(projectId: string, opts: { apply?: boolean; userApproval?: string } = {}): ConfigImportPlan & { applied: boolean; file: string } {
+    const project = this.requireProject(projectId);
+    const file = join(this.projectDir(project), "project_config.json");
+    if (!existsSync(file)) throw new StudioError("not_found", `No project_config.json in ${this.projectDir(project)}.`);
+    let raw: unknown;
+    try {
+      raw = JSON.parse(readFileSync(file, "utf8"));
+    } catch (e) {
+      throw new StudioError("invalid_input", `project_config.json is not readable: ${(e as Error).message}`);
+    }
+    const scenes = this.repo.listScenes(projectId);
+    const plan = planConfigImport(raw, project, scenes, this.models.list(), { image: this.models.config.defaults.keyframe, clip: this.models.config.defaults.clip });
+    if (!opts.apply) return { ...plan, applied: false, file };
+    this.updateProject(projectId, { ...plan.columns, config: plan.config as ProjectConfigInput }, { userApproval: opts.userApproval });
+    return { ...plan, applied: true, file };
+  }
+
+  /** Reads one of the three documents. For a project that uses them, the text is returned exactly as written. */
+  async getDoc(projectId: string, doc: DocKind): Promise<{ doc: DocKind; path: string | null; origin: string; sections: string[]; markdown: string }> {
+    const project = this.requireProject(projectId);
+    if (doc === "bible" && !this.usesDocs(project)) {
+      const b = await this.getBible(projectId);
+      return { doc, path: b.path, origin: "project", sections: b.sections, markdown: b.markdown };
+    }
+    const d = this.loadProjectDocs(project)[doc];
+    return { doc, path: d.path, origin: d.origin, sections: d.sections.map((s) => s.title), markdown: d.markdown };
+  }
+
+  /** Writes a document (a section or the whole file). generation_rules written for a project becomes its own file. */
+  async updateDoc(
+    projectId: string,
+    doc: DocKind,
+    input: { section?: string; content: string; mode?: "replace" | "append" },
+  ): Promise<{ doc: DocKind; path: string; sections: string[] }> {
+    const project = this.requireProject(projectId);
+    if (doc === "bible" && !this.usesDocs(project)) {
+      const r = await this.updateBible(projectId, input);
+      return { doc, path: r.path, sections: r.sections };
+    }
+    const current = this.loadProjectDocs(project)[doc];
+    const path = join(this.projectDir(project), DOC_FILES[doc]);
+    let md: string;
+    if (input.section) md = writeSection(current.markdown, input.section, input.content, input.mode ?? "replace");
+    else if (input.mode === "append") md = `${current.markdown.replace(/\s*$/, "")}\n\n${input.content.trim()}\n`;
+    else md = input.content;
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, md);
+    return { doc, path, sections: parseSections(md).map((s) => s.title) };
+  }
+
+  /** Checks the documents against each other and against the database and the config. Reports, never rewrites. */
+  lintDocs(projectId: string): { issues: DocIssue[]; counts: Record<DocIssue["severity"], number> } {
+    const project = this.requireProject(projectId);
+    const scenes = this.repo.listScenes(projectId);
+    const elements = [...new Map(scenes.flatMap((s) => this.sceneElements(s)).map((e) => [e.handle, e])).values()];
+    const clipLimit = (project.config as ProjectConfigFull).clipPromptMaxChars ?? CLIP_PROMPT_MAX;
+    const issues = lintDocs({ project, scenes, elements, docs: this.loadProjectDocs(project), clipLimit });
+    const counts = { error: 0, warning: 0, info: 0 };
+    for (const i of issues) counts[i.severity]++;
+    return { issues, counts };
+  }
+
+  /**
+   * Compiles the prompt of a keyframe or a clip WITHOUT sending anything and without spending: the final text,
+   * what went into it and why, what was left out, conflicts, warnings and the cost estimate.
+   */
+  async previewPrompt(sceneId: string, stage: Stage, opts: GenerateOptions = {}): Promise<PromptPreview> {
+    const prepared = this.prepare(sceneId, stage, opts);
+    if (!prepared.trace) throw new StudioError("invalid_input", "Prompt preview is available for keyframe and clip.");
+    const { references, elements, sources, ...compile } = prepared.trace;
+    const notSent = [
+      "Costs, approvals, userApproval, pilot tests and quality-control procedures (operational rules of the system).",
+      ...(stage === "clip" ? ["Project geography, fixed rules and element descriptions: already in the approved first frame."] : []),
+      "Sections of the documents not listed in promptSources for this stage and scene.",
+    ];
+    return { estimate: this.toEstimate(prepared, Math.max(1, opts.count ?? 1)), prompt: prepared.prompt, length: prepared.prompt.length, compile, elements, references, sources, notSent };
+  }
+
+  private resolutionOf(project: Project, model: ModelConfig): { resolution?: string } {
+    const r = (project.config as ProjectConfigFull).defaultResolution;
+    return r && model.input.resolution ? { resolution: r } : {};
+  }
+
+  private compileFor(a: {
+    project: Project;
+    scene: Scene;
+    stage: "keyframe" | "clip";
+    modelId: string;
+    elements: Element[];
+    sections: ReturnType<typeof keyframeSections>;
+    extra?: string;
+    render: (text: string) => string;
+    softLimit?: number;
+    hardLimit?: number;
+  }) {
+    const cfg = a.project.config as ProjectConfigFull;
+    let units: ReturnType<typeof selectUnits>["units"] = [];
+    let report: SourceReport[] = [];
+    let docWarnings: string[] = [];
+    if (this.usesDocs(a.project) && cfg.promptSources?.length) {
+      const sel = selectUnits(cfg.promptSources, this.loadProjectDocs(a.project), { stage: a.stage, scene: a.scene, elements: a.elements, modelId: a.modelId });
+      ({ units, report } = sel);
+      docWarnings = sel.warnings;
+    }
+    // Element descriptions and rules reach the keyframe through the element notes: do not repeat them.
+    const alsoSent: TextRef[] =
+      a.stage === "keyframe" ? a.elements.flatMap((e) => [{ id: `@${e.handle}`, text: e.description }, ...e.rules.map((r) => ({ id: `@${e.handle} rule`, text: r }))]) : [];
+    const result = compilePrompt({
+      sections: a.sections, docUnits: units, userInstructions: a.extra, alsoSent, render: a.render, softLimit: a.softLimit, hardLimit: a.hardLimit,
+    });
+    return { result, report, docWarnings };
+  }
+
+  private traceOf(compiled: ReturnType<Studio["compileFor"]>, elements: Element[], picks: { element: Element; image: ElementImage }[]): NonNullable<Prepared["trace"]> {
+    const { prompt: _prompt, ...compile } = compiled.result;
+    return {
+      ...compile,
+      sources: compiled.report,
+      elements: elements.map((e) => ({ handle: e.handle, kind: e.kind, ruleCount: e.rules.length, imageCount: e.images.length })),
+      references: picks.map((p) => ({ handle: p.element.handle, role: p.image.role, imageId: p.image.id })),
+    };
+  }
+
   // ───────────────────────── Interni ─────────────────────────
 
   private prepare(sceneId: string, stage: Stage, opts: GenerateOptions): Prepared {
@@ -1214,12 +1431,16 @@ export class Studio extends EventEmitter {
     const project = this.requireProject(scene.projectId);
     const kind = STAGE_KIND[stage];
     const defaults = this.models.config.defaults;
+    const cfg = project.config as ProjectConfigFull;
+    // Precedence: model named in the call > routing by shot type > project default (config) > global default.
     const modelId =
       opts.model ??
       (stage === "keyframe"
-        ? (this.models.config.routing.keyframe?.[scene.shotType] ?? defaults.keyframe)
+        ? (this.models.config.routing.keyframe?.[scene.shotType] ?? cfg.defaultImageModel ?? defaults.keyframe)
         : stage === "clip"
-          ? this.clipModelId(scene, opts.quality ?? "draft")
+          ? opts.quality || !cfg.defaultVideoModel
+            ? this.clipModelId(scene, opts.quality ?? "draft")
+            : (this.models.config.routing.clip?.[scene.shotType] ?? cfg.defaultVideoModel)
           : stage === "voiceover"
             ? defaults.voiceover
             : defaults.sfx);
@@ -1251,18 +1472,20 @@ export class Studio extends EventEmitter {
       }
       const withoutImages = elements.filter((e) => e.images.length === 0).map((e) => e.name);
       if (withoutImages.length) warnings.push(`Elements without a reference image: ${withoutImages.join(", ")}.`);
-      const { prompt, dropped } = fitSections(
-        sections,
-        (t) =>
+      const compiled = this.compileFor({
+        project, scene, stage, modelId: model.id, elements, sections, extra: opts.extraInstructions,
+        render: (t) =>
           renderPrompt({
             text: t, elements, styleNote: project.styleNote, includeNotes: true, references: picks,
             extraReferences: usedAssets.map((a) => ({ name: a.name, description: a.description })),
           }),
-        model.maxPromptChars,
-      );
-      if (dropped.length) warnings.push(`Prompt too long for ${model.id}: sections dropped: ${dropped.join(", ")}.`);
+        hardLimit: model.maxPromptChars,
+      });
+      const prompt = compiled.result.prompt;
+      warnings.push(...compiled.result.warnings, ...compiled.docWarnings);
+      const trace = this.traceOf(compiled, elements, picks);
       return {
-        scene, project, model, stage, kind, prompt, warnings,
+        scene, project, model, stage, kind, prompt, warnings, errors: compiled.result.errors, trace,
         referenceCount: picks.length + usedAssets.length,
         parentAssetId: usedAssets[0]?.id ?? null,
         estimateRequest: { prompt, aspectRatio: project.aspectRatio, numImages: 1 },
@@ -1392,20 +1615,23 @@ export class Studio extends EventEmitter {
           ]
         : [];
       const sections = clipSections(scene, { anchor, identity, nativeAudio: Boolean(model.input.generateAudio) });
-      const limit = Math.min(model.maxPromptChars ?? CLIP_PROMPT_MAX, CLIP_PROMPT_MAX);
-      const { prompt, dropped } = fitSections(
-        sections,
-        // No style note: the style is already in the first frame, and those characters are needed for the action.
-        (t) => renderPrompt({ text: t, elements, includeNotes: false, mentionLabel }),
-        limit,
-      );
-      if (dropped.length) warnings.push(`Prompt too long for ${model.id}: sections dropped: ${dropped.join(", ")}.`);
+      // No style note in the clip: the style is already in the first frame, and those characters are needed for the action.
+      const compiled = this.compileFor({
+        project, scene, stage, modelId: model.id, elements, sections, extra: opts.extraInstructions,
+        render: (t) => renderPrompt({ text: t, elements, includeNotes: false, mentionLabel }),
+        softLimit: (project.config as ProjectConfigFull).clipPromptMaxChars ?? CLIP_PROMPT_MAX,
+        hardLimit: model.maxPromptChars,
+      });
+      const prompt = compiled.result.prompt;
+      warnings.push(...compiled.result.warnings, ...compiled.docWarnings);
+      const trace = this.traceOf(compiled, elements, referencePicks);
       const effective = resolveDuration(model, scene.durationS);
       if (effective !== undefined && Math.abs(effective - scene.durationS) > 0.01) {
         warnings.push(`Scene duration ${scene.durationS}s, the model will produce ${effective}s.`);
       }
       return {
-        scene, project, model, stage, kind, prompt, warnings,
+        scene, project, model, stage, kind, prompt, warnings, errors: compiled.result.errors, trace,
+        overLimit: compiled.result.overLimit ? { length: prompt.length, limit: compiled.result.softLimit! } : undefined,
         referenceCount: referenceMode ? referencePicks.length + extraImageAssets.length + extraVideoAssets.length + extraAudioAssets.length + 1 : subjects.length,
         parentAssetId: start?.id ?? null,
         estimateRequest: { prompt, durationS: scene.durationS },
@@ -1422,6 +1648,7 @@ export class Studio extends EventEmitter {
               prompt,
               durationS: scene.durationS,
               aspectRatio: project.aspectRatio,
+              ...this.resolutionOf(project, model),
               referenceImageUrls,
               ...(extraVideoAssets.length
                 ? { referenceVideoUrls: await Promise.all(extraVideoAssets.map((asset) => this.hostedAsset(provider, asset))) }
@@ -1435,6 +1662,7 @@ export class Studio extends EventEmitter {
             prompt,
             durationS: scene.durationS,
             startImageUrl: await this.hostedAsset(provider, start),
+            ...this.resolutionOf(project, model),
             ...(endAsset ? { endImageUrl: await this.hostedAsset(provider, endAsset) } : {}),
             ...(subjects.length
               ? {
@@ -1457,12 +1685,12 @@ export class Studio extends EventEmitter {
       const { elements } = resolveMentions([scene.visualPrompt], this.lookupIn(project.id));
       const voice = opts.voice ?? elements.find((e) => e.voiceId)?.voiceId ?? defaults.voice;
       const req: GenerationRequest = { text: scene.voiceover, voice };
-      return { scene, project, model, stage, kind, prompt: scene.voiceover, warnings, referenceCount: 0, parentAssetId: null, estimateRequest: req, buildRequest: async () => req };
+      return { scene, project, model, stage, kind, prompt: scene.voiceover, warnings, referenceCount: 0, errors: [], parentAssetId: null, estimateRequest: req, buildRequest: async () => req };
     }
 
     if (!scene.sfx.trim()) throw new StudioError("invalid_input", `Scene "${scene.title}" has no sound effects description.`);
     const req: GenerationRequest = { text: scene.sfx, durationS: scene.durationS };
-    return { scene, project, model, stage, kind, prompt: scene.sfx, warnings, referenceCount: 0, parentAssetId: null, estimateRequest: req, buildRequest: async () => req };
+    return { scene, project, model, stage, kind, prompt: scene.sfx, warnings, referenceCount: 0, errors: [], parentAssetId: null, estimateRequest: req, buildRequest: async () => req };
   }
 
   /** Clip model: given by hand > routing by shot type > default. */
@@ -1550,6 +1778,29 @@ export class Studio extends EventEmitter {
     return Math.round(judge.pricing.usd * seconds * 10000) / 10000;
   }
 
+  /**
+   * What the judges read from the project's documents: the sections listed in `checkSources` of the config,
+   * selected by the same rules as the prompts (scope, elements, stage). A cut is judged as a clip. Items that repeat
+   * a rule the judge already gets from the database are left out.
+   */
+  private documentRulesForJudges(project: Project, scene: Scene, target: ReviewTarget): string {
+    const cfg = project.config as ProjectConfigFull;
+    if (!this.usesDocs(project) || !cfg.checkSources?.length) return "";
+    const sel = selectUnits(cfg.checkSources, this.loadProjectDocs(project), {
+      stage: target === "keyframe" ? "keyframe" : "clip",
+      scene,
+      elements: this.sceneElements(scene),
+      modelId: "",
+    });
+    const known = [...this.onLocation(project, scene).invariants, ...this.sceneElements(scene).flatMap((e) => e.rules)];
+    const bySource = new Map<string, string[]>();
+    for (const u of sel.units) {
+      if (known.some((k) => isDuplicate(u.text, k))) continue;
+      bySource.set(`${u.doc}: ${u.heading}`, [...(bySource.get(`${u.doc}: ${u.heading}`) ?? []), u.text]);
+    }
+    return [...bySource].map(([title, items]) => `${title}\n${items.map((t) => `- ${t}`).join("\n")}`).join("\n");
+  }
+
   private async judgeContext(project: Project, scene: Scene, target: ReviewTarget): Promise<JudgeContext> {
     const path = this.biblePath(project);
     const md = existsSync(path) ? await readFile(path, "utf8") : "";
@@ -1559,12 +1810,13 @@ export class Studio extends EventEmitter {
     const products = this.sceneElements(scene)
       .filter((e) => e.kind === "prop")
       .map((e) => ({ name: e.name, description: e.description.slice(0, 400) }));
+    const docRules = this.documentRulesForJudges(project, scene, target);
     return {
       target,
       brief: project.brief,
       geography: this.onLocation(project, scene).geography,
       invariants: checkRules(this.houseRules(), this.onLocation(project, scene), scene, this.sceneElements(scene), target),
-      rules: (md && getSection(md, "Regole e divieti")) || "",
+      rules: [(md && !this.usesDocs(project) && (getSection(md, "Rules and prohibitions") ?? getSection(md, "Regole e divieti"))) || "", docRules].filter(Boolean).join("\n\n"),
       scene,
       state,
       previous: idx > 0 ? scenes[idx - 1]! : null,
@@ -1665,7 +1917,7 @@ export class Studio extends EventEmitter {
       referenceCount: p.referenceCount,
       budgetUsd: p.project.budgetUsd,
       spentUsd: this.repo.spentUsd(p.project.id),
-      warnings: p.warnings,
+      warnings: [...p.warnings, ...p.errors.map((e) => `BLOCKING: ${e}`)],
     };
   }
 
