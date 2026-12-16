@@ -186,8 +186,8 @@ Use this inspection to verify that:
 
 For the Chloe handbag project:
 
-- Total reference budget: **$32 USD**.
-- Maximum target cost per scene: **$1.50 USD**.
+- Total reference budget: **$10 USD**.
+- Maximum target cost per scene: **$1 USD**.
 
 These values are project-specific and must not automatically become global defaults for other projects.
 

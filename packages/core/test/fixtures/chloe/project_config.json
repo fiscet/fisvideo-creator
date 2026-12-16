@@ -3,8 +3,8 @@
   "format": "9:16",
   "target_duration": 30,
   "scene_count": 10,
-  "budget_usd": 32,
-  "max_cost_per_scene": 1.5,
+  "budget_usd": 10,
+  "max_cost_per_scene": 1,
   "default_video_model": "happywan",
   "default_resolution": "480p"
 }

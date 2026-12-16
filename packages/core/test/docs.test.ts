@@ -14,7 +14,7 @@ const fixture = JSON.parse(readFileSync(join(FIX, "project.json"), "utf8"));
 async function chloe() {
   const ctx = makeStudio({ pollsBeforeDone: 0 });
   const { studio } = ctx;
-  const project = studio.createProject({ name: fixture.name, aspectRatio: fixture.aspectRatio, styleNote: fixture.styleNote, budgetUsd: 32 });
+  const project = studio.createProject({ name: fixture.name, aspectRatio: fixture.aspectRatio, styleNote: fixture.styleNote, budgetUsd: 10 });
   studio.updateProject(project.id, { geography: fixture.geography, invariants: fixture.invariants });
   for (const e of fixture.elements) studio.upsertElement({ projectId: project.id, ...e });
   const summary = studio.saveStoryboard(project.id, { scenes: fixture.scenes });
@@ -36,14 +36,14 @@ describe("project_config.json import", () => {
     const dry = studio.importProjectConfig(project.id);
     expect(dry.applied).toBe(false);
     expect(studio.getProjectSummary(project.id).project.sceneBudgetUsd).toBeNull();
-    expect(dry.changes).toContain("maxCostPerSceneUsd: none → 1.5");
-    expect(dry.changes).toContain("budgetUsd: 32 (already set)");
+    expect(dry.changes).toContain("maxCostPerSceneUsd: none → 1");
+    expect(dry.changes).toContain("budgetUsd: 10 (already set)");
     expect(dry.config.defaultVideoModel).toBe("ci-happywan-i2v-480p"); // "happywan" + 480p resolves to one model
 
     const done = studio.importProjectConfig(project.id, { apply: true });
     expect(done.applied).toBe(true);
     const view = studio.getConfig(project.id);
-    expect(view).toMatchObject({ aspectRatio: "9:16", budgetUsd: 32, maxCostPerSceneUsd: 1.5, docsVersion: 2, defaultVideoModel: "ci-happywan-i2v-480p", defaultResolution: "480p", sceneCount: 10 });
+    expect(view).toMatchObject({ aspectRatio: "9:16", budgetUsd: 10, maxCostPerSceneUsd: 1, docsVersion: 2, defaultVideoModel: "ci-happywan-i2v-480p", defaultResolution: "480p", sceneCount: 10 });
     expect(view.targetDurationS).toBe(fixture.scenes.reduce((n: number, s: { durationS: number }) => n + s.durationS, 0));
   });
 
@@ -51,7 +51,7 @@ describe("project_config.json import", () => {
     const { studio, project, dir } = await chloe();
     writeFileSync(join(dir, "project_config.json"), JSON.stringify({ budget_usd: 50 }));
     expect(() => studio.importProjectConfig(project.id, { apply: true })).toThrowError(/userApproval/);
-    expect(studio.getConfig(project.id).budgetUsd).toBe(32);
+    expect(studio.getConfig(project.id).budgetUsd).toBe(10);
     studio.importProjectConfig(project.id, { apply: true, userApproval: "yes, 50 dollars" });
     expect(studio.getConfig(project.id).budgetUsd).toBe(50);
   });
@@ -72,7 +72,7 @@ describe("Chloe: compiled prompts from the project's own documents", () => {
     for (const n of [1, 2, 6, 7, 8, 10]) {
       const pv = await prompt(n, "clip");
       expect(pv.prompt, `S${n}`).toMatch(/^Start exactly from the given first frame/);
-      for (const banned of ["estimate_cost", "userApproval", "maxCostUsd", "pixel", "Christian", "$32", "Big Sur", "double yellow"]) expect(pv.prompt, `S${n} ${banned}`).not.toContain(banned);
+      for (const banned of ["estimate_cost", "userApproval", "maxCostUsd", "pixel", "Christian", "$10", "Big Sur", "double yellow"]) expect(pv.prompt, `S${n} ${banned}`).not.toContain(banned);
       expect(pv.compile.conflicts, `S${n}`).toEqual([]);
       expect(pv.compile.errors).toEqual([]);
     }
@@ -141,7 +141,7 @@ describe("Chloe: compiled prompts from the project's own documents", () => {
     expect(provider.submissions).toHaveLength(0);
     expect(est.totalUsd).toBeCloseTo(estimateCost(studio.models.get(est.modelId), { prompt: pv.prompt, durationS: scene(6).durationS }), 6);
     expect(est.modelId).toBe("ci-happywan-i2v-480p"); // project default
-    // per-scene cap from the config: 1.5
+    // per-scene cap from the config: 1
     await expect(studio.generate(scene(6).id, "clip", { ...opts, maxCostUsd: 0.01 })).rejects.toThrowError(/exceeds the cap for this call/);
   });
 
@@ -172,11 +172,11 @@ describe("Chloe: compiled prompts from the project's own documents", () => {
     expect(provider.submissions).toHaveLength(0);
   });
 
-  it("lint reports what really drifts: the 1,500-character limit and the 1.50 cap, and finds the shot list matching scenes.md", async () => {
+  it("lint reports what really drifts: the 1,500-character limit and the $1 cap, and finds the shot list matching scenes.md", async () => {
     const { studio, project } = await chloe();
     const before = studio.lintDocs(project.id).issues;
     expect(before.find((i) => i.code === "limit_drift")!.message).toMatch(/1500-character.*limit in force is 700/);
-    expect(before.find((i) => i.code === "config_drift")!.message).toMatch(/\$1\.5.*no per-scene cap/);
+    expect(before.find((i) => i.code === "config_drift")!.message).toMatch(/\$1\b.*no per-scene cap/);
     expect(before.some((i) => i.code === "scene_undocumented" || i.code === "scene_orphan")).toBe(false);
     expect(before.filter((i) => i.severity === "error")).toEqual([]);
     studio.importProjectConfig(project.id, { apply: true });
