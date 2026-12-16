@@ -170,6 +170,10 @@ export const MIGRATIONS: Migration[] = [
   ALTER TABLE projects ADD COLUMN scene_budget_usd REAL;
   `,
   /* 10: reviews stay (with their cost) even when the reviewed asset is deleted */ rebuildReviewsKeepCost,
+  /* 11: structured project config (default models, prompt limit, docs version) and location tags per scene */ `
+  ALTER TABLE projects ADD COLUMN config_json TEXT NOT NULL DEFAULT '{}';
+  ALTER TABLE scenes ADD COLUMN tags_json TEXT NOT NULL DEFAULT '[]';
+  `,
 ];
 
 /** Before migration 10, deleting an asset deleted its reviews, and the recorded spending with them. */

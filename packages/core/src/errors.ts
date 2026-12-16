@@ -18,6 +18,10 @@ export type StudioErrorCode =
   | "user_approval_required"
   /** First clip with a model in the project: one test at a time, until the user approves one. */
   | "pilot_required"
+  /** The compiled prompt exceeds the model limit even after the allowed reductions: nothing is truncated. */
+  | "prompt_too_long"
+  /** The prompt is over the quality limit of the project: sending it needs the user's confirmation. */
+  | "prompt_over_limit"
   /** The scene reached its spending cap: rethink the shot instead of regenerating it. */
   | "scene_budget_exceeded";
 

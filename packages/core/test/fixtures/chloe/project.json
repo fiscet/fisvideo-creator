@@ -1,0 +1,571 @@
+{
+ "name": "Spot borsa Chloe",
+ "aspectRatio": "9:16",
+ "styleNote": "Photorealistic luxury fashion commercial, cinematic 35mm film look, shallow depth of field, warm golden-hour California light, rich but natural colors, vertical 9:16 composition. No text, no logos, no brand badges.",
+ "geography": "Big Sur style coastal road in California. Traffic drives on the right; the driver sits on the LEFT seat of the car. Two-lane asphalt road, each lane about 3.5 m wide (wide enough for two cars side by side), double yellow center line. The car travels southbound, gently downhill (about 5% slope). Inland side (driver's left when travelling): steep golden rock wall with dry grass. Ocean side (driver's right): a narrow dirt shoulder about 1.5 m wide with dry golden grass, NO guardrail on this stretch, then a sheer drop of about 60 m to the waves. About 25 m ahead the road turns into a sharp LEFT bend; a lone weathered cypress stands on the inland side where the bend starts; a rocky sea stack sits offshore below the bend. The car stops straight in the right-hand (ocean-side) lane, nose downhill, about 25 m before the bend. The kitten sits on the ocean-side dirt shoulder about 10 m downhill of the stopped car. A car rolling straight down the lane does not follow the bend: it leaves the road on the outside of the bend, over the ocean-side edge. Camera convention for every road shot: the camera stands at or just beyond the ocean-side cliff edge, 2-3 m from the road, looking inland, so uphill is viewer-left, downhill and the bend are viewer-right, the rock wall is in the background, the near lane is the car's lane, and only the narrow shoulder strip lies between the camera and the road.",
+ "invariants": [
+  "On the coastal road, the red car drives and stops only in the right-hand lane of its direction of travel (the ocean-side lane, nearest to the camera in road shots), never on or across the double yellow centre line.",
+  "On the coastal road, the car always points downhill toward the left bend: its nose is toward viewer-right in road shots and it only ever moves forward, nose first.",
+  "On the coastal road, the car is always parallel to its lane: its body is aligned with the lane lines, never at an angle to them. In side views at 90 degrees to the road, the road and all its painted lines run horizontally across the frame, parallel to the car.",
+  "On the coastal road, the ocean-side edge has no guardrail, fence or barrier.",
+  "On the coastal road, the ocean-side dirt shoulder is narrow, about 1.5 m (less than half a lane wide), and ends at the cliff edge: in road shots the ground between the camera and the road is only this narrow strip of dry grass, never a wide flat area.",
+  "In road shots looking inland, the bottom of the frame ends at the narrow dirt shoulder: the sea and the cliff drop below it are never visible.",
+  "True real-world scale: the car is about 4.5 m long and 1.25 m tall, so a standing woman (1.70 m) at the same distance from the camera is clearly taller than the car, her shoulders above the top of its windshield; the kitten is about 20 cm long, smaller than her forearm; each lane is about 3.5 m wide, wider than the car."
+ ],
+ "scenes": [
+  {
+   "title": "Uscita dalla villa",
+   "durationS": 3,
+   "visualPrompt": "@donna is stepping out of the open front door of a white Mediterranean villa in Malibu, morning golden light, palms and bougainvillea on the facade; the door is at viewer-right. @supercar is parked on the stone driveway at viewer-left, clearly separated from the doorway, seen almost side-on with its nose pointing to viewer-LEFT, away from the villa door, so the side facing the camera and the woman is the car's LEFT side: the driver's side, with the steering wheel visible behind the near door. Top down, both doors closed, nobody inside. @donna carries @borsa by both short leopard handles in her right hand, arm relaxed along her side; the bag is about as wide as her hips. The fictional red convertible is completely unbranded: no badge, no emblem, no lettering.",
+   "motionPrompt": "She takes three quick, purposeful strides from the doorway toward viewer-left, straight to the driver's door of the parked red convertible, bag held by both short leopard handles in her right hand, free left arm swinging, and stops facing the door in the last half second. The car stays parked and still. Modern, energetic commercial pace: crisp, decisive movement, no slow motion.",
+   "camera": "35mm at hip height, almost static, slow push-in of a few centimetres; the car's nose stays outside the left edge of the frame.",
+   "voiceover": "",
+   "sfx": "quick heels on stone, a front door closing behind her",
+   "shotType": "character",
+   "actionStart": "Woman just over the villa threshold at viewer-right, walking toward viewer-left, bag in her right hand; car parked side-on at viewer-left, nose to viewer-left, driver's side facing the camera.",
+   "actionEnd": "Woman standing beside the driver's door, facing it, bag still in her right hand; car unchanged.",
+   "continuity": {
+    "bag": "in her right hand, held by both short leopard handles",
+    "car.doors": "closed",
+    "car.top": "down (open convertible)",
+    "woman.sunglasses": "on her eyes"
+   },
+   "mustNot": [
+    "she turns, walks backward or toward the camera, or goes around the car",
+    "the car moves",
+    "a second pair of sunglasses or sunglasses on her head",
+    "a badge, vent or lettering on the car",
+    "the bag changes shape or handles"
+   ],
+   "transition": "cut",
+   "screenDirection": "right_to_left",
+   "blocking": {
+    "camera": "hip height in the driveway, looking at the car's driver's side, villa door at viewer-right",
+    "start": [
+     {
+      "who": "@donna",
+      "side": "right",
+      "depth": "far",
+      "posture": "just over the threshold, walking toward viewer-left",
+      "holds": "bag in her right hand",
+      "facing": "the driver's door"
+     },
+     {
+      "who": "@supercar",
+      "side": "left",
+      "depth": "middle",
+      "posture": "parked side-on, nose to viewer-left"
+     }
+    ],
+    "end": [
+     {
+      "who": "@donna",
+      "side": "left",
+      "depth": "middle",
+      "posture": "standing beside the driver's door",
+      "holds": "bag in her right hand",
+      "facing": "the driver's door"
+     },
+     {
+      "who": "@supercar",
+      "side": "left",
+      "depth": "middle",
+      "posture": "parked, nose to viewer-left"
+     }
+    ]
+   },
+   "acting": "Goal: reach the driver's door at once; eyes and shoulders locked on it, balanced forward-driven strides.",
+   "useGeography": false,
+   "tags": []
+  },
+  {
+   "title": "La borsa sul sedile",
+   "durationS": 3,
+   "visualPrompt": "High view from behind and above the open @supercar's rear deck, looking forward over the two seats toward the windshield, so the car's left is the frame's left. @donna sits in the LEFT seat (left half of the frame) with the steering wheel directly in front of her; the RIGHT seat (right half of the frame) is the empty passenger seat. She turns slightly to her right and her right hand lowers @borsa upright onto the right passenger seat. Both doors closed, top down, tan leather seats; the stone driveway and the villa's bougainvillea beyond the windshield.",
+   "motionPrompt": "Seated at the wheel, she lowers the bag with her right hand onto the passenger seat, sets it upright with its front facing forward, lets go, and her hand returns to the steering wheel in one smooth motion. Modern, energetic commercial pace: crisp, decisive movement.",
+   "camera": "High, behind and above the rear deck looking forward, slow push-in of a few centimetres.",
+   "voiceover": "",
+   "sfx": "soft leather creak, the engine starting with a low purr",
+   "shotType": "product",
+   "actionStart": "Woman in the left seat at the wheel, bag in her right hand just above the right passenger seat.",
+   "actionEnd": "Bag upright on the right passenger seat, front facing forward; her right hand on the steering wheel.",
+   "continuity": {
+    "bag": "upright on the right passenger seat, front facing forward",
+    "car.engine": "running",
+    "woman.position": "seated at the wheel on the left seat"
+   },
+   "mustNot": [
+    "the bag tips, falls or ends on the floor or the driver seat",
+    "a chain or long strap appears",
+    "text on the steering wheel"
+   ],
+   "transition": "cut",
+   "screenDirection": "static",
+   "blocking": {
+    "camera": "high, behind and above the rear deck, looking forward",
+    "start": [
+     {
+      "who": "@donna",
+      "side": "left",
+      "depth": "middle",
+      "posture": "seated at the wheel in the left seat",
+      "holds": "the bag in her right hand"
+     },
+     {
+      "who": "@borsa",
+      "side": "right",
+      "depth": "middle",
+      "posture": "just above the right passenger seat"
+     }
+    ],
+    "end": [
+     {
+      "who": "@donna",
+      "side": "left",
+      "depth": "middle",
+      "posture": "seated at the wheel in the left seat",
+      "holds": "the steering wheel"
+     },
+     {
+      "who": "@borsa",
+      "side": "right",
+      "depth": "middle",
+      "posture": "upright on the right passenger seat"
+     }
+    ]
+   },
+   "acting": "",
+   "useGeography": false,
+   "tags": []
+  },
+  {
+   "title": "La strada costiera",
+   "durationS": 2.5,
+   "visualPrompt": "High aerial view of @strada at golden hour: @supercar drives downhill in the right-hand lane along the cliffs, the Pacific Ocean and its rocky sea stacks on the right side of the road, the golden rock wall on the left; @donna at the wheel on the left seat.",
+   "motionPrompt": "The car drives smoothly downhill in its lane at a calm speed; the view glides forward and slowly descends behind the car, keeping it centered.",
+   "camera": "very high wide view gliding forward behind the car and slowly descending, smooth",
+   "voiceover": "",
+   "sfx": "wind rush, engine passing",
+   "shotType": "landscape",
+   "actionStart": "the car small in the center of the frame, in the right-hand lane, coming down the coastal road",
+   "actionEnd": "the car larger in the center of the frame, still in the right-hand lane",
+   "continuity": {
+    "car.position": "driving downhill in the right-hand lane of the coastal road"
+   },
+   "mustNot": [
+    "no guardrail on the ocean side",
+    "no other cars",
+    "the car never crosses the center line"
+   ],
+   "transition": "cut",
+   "screenDirection": "away_from_camera",
+   "blocking": null,
+   "acting": "",
+   "useGeography": true,
+   "tags": []
+  },
+  {
+   "title": "Il gattino",
+   "durationS": 3,
+   "visualPrompt": "Ground-level view on the ocean-side dirt shoulder of @strada: @gattino sits on the dry dirt shoulder in the near foreground, small and clearly on the ground, facing the camera; in the near lane behind it @supercar, top down, is coming down the road from viewer-left, @donna at the wheel; behind the road only the golden rock wall.",
+   "motionPrompt": "The car slows down smoothly and stops straight in its lane about 10 m from the kitten, and the engine goes quiet as she switches it off; the kitten turns its head toward the car.",
+   "camera": "50mm at ground level (10 cm from the dirt), static, the kitten sharp, the car softly out of focus",
+   "voiceover": "",
+   "sfx": "tires slowing on asphalt, a tiny soft high mew",
+   "shotType": "vehicle",
+   "actionStart": "the kitten sitting on the shoulder in the near foreground; the car driving in the near lane at viewer-left, slowing",
+   "actionEnd": "the car stopped straight in the near lane at viewer-left, nose toward viewer-right, engine switched off; the kitten looking at it",
+   "continuity": {
+    "car.engine": "off",
+    "car.handbrake": "not engaged",
+    "car.position": "stopped straight in the right-hand lane, nose downhill, about 25 m before the left bend, 10 m uphill of the kitten",
+    "kitten": "sitting on the ocean-side dirt shoulder"
+   },
+   "mustNot": [
+    "the kitten is never on the car or on the hood",
+    "the kitten is never oversized: it is a tiny 8-week-old kitten",
+    "the car never stops across the lane or in the other lane",
+    "no guardrail"
+   ],
+   "transition": "cut",
+   "screenDirection": "left_to_right",
+   "blocking": {
+    "camera": "at ground level on the ocean-side shoulder, looking inland across the road",
+    "start": [
+     {
+      "who": "@gattino",
+      "side": "center",
+      "depth": "near",
+      "posture": "sitting on the dirt",
+      "facing": "the camera"
+     },
+     {
+      "who": "@supercar",
+      "side": "left",
+      "depth": "far",
+      "posture": "driving in the near lane toward viewer-right"
+     }
+    ],
+    "end": [
+     {
+      "who": "@gattino",
+      "side": "center",
+      "depth": "near",
+      "posture": "sitting",
+      "facing": "the car"
+     },
+     {
+      "who": "@supercar",
+      "side": "left",
+      "depth": "middle",
+      "posture": "stopped straight in the near lane, nose toward viewer-right"
+     },
+     {
+      "who": "@donna",
+      "side": "left",
+      "depth": "middle",
+      "posture": "seated at the wheel"
+     }
+    ]
+   },
+   "acting": "",
+   "useGeography": true,
+   "tags": []
+  },
+  {
+   "title": "Salva il gattino",
+   "durationS": 3,
+   "visualPrompt": "@donna crouches on the ocean-side dirt shoulder of @strada, both hands around @gattino on the ground; behind her, in the near lane at viewer-left, @supercar is parked straight and empty, top down, doors closed, @borsa visible on its passenger seat; behind the road the golden rock wall.",
+   "motionPrompt": "Crouching, she scoops the kitten up with both hands and rises in one fluid motion, ending standing with the kitten held against her chest in her right arm, left hand free; her eyes stay on the kitten. The red car behind her stays parked, empty and still. Modern, energetic commercial pace: crisp, decisive movement.",
+   "camera": "50mm from the shoulder edge looking inland, rising with her from crouch to chest height.",
+   "voiceover": "",
+   "sfx": "soft dirt crunch, a small high purr",
+   "shotType": "character",
+   "actionStart": "Woman crouching on the shoulder, both hands around the kitten on the dirt; car parked and empty at viewer-left.",
+   "actionEnd": "Woman standing, kitten in her right arm against her chest, left hand free; car unchanged.",
+   "continuity": {
+    "car.driver": "empty, nobody inside",
+    "kitten": "held in her right arm against her chest",
+    "woman.hands": "right arm holds the kitten, left hand free",
+    "woman.position": "standing on the ocean-side shoulder, 10 m downhill of the car"
+   },
+   "mustNot": [
+    "the kitten stretches, shrinks or disappears",
+    "a car door opens or the car moves",
+    "sunglasses on her head"
+   ],
+   "transition": "cut",
+   "screenDirection": "static",
+   "blocking": {
+    "camera": "on the ocean edge of the shoulder, looking inland",
+    "start": [
+     {
+      "who": "@donna",
+      "side": "center",
+      "depth": "near",
+      "posture": "crouching",
+      "facing": "the kitten"
+     },
+     {
+      "who": "@gattino",
+      "side": "center",
+      "depth": "near",
+      "posture": "on the dirt"
+     },
+     {
+      "who": "@supercar",
+      "side": "left",
+      "depth": "far",
+      "posture": "parked, empty"
+     }
+    ],
+    "end": [
+     {
+      "who": "@donna",
+      "side": "center",
+      "depth": "near",
+      "posture": "standing",
+      "holds": "the kitten in her right arm",
+      "facing": "the kitten"
+     },
+     {
+      "who": "@supercar",
+      "side": "left",
+      "depth": "far",
+      "posture": "parked, empty"
+     }
+    ]
+   },
+   "acting": "Eyes on the kitten's eyes while her hands move under it.",
+   "useGeography": true,
+   "tags": []
+  },
+  {
+   "title": "L'auto parte",
+   "durationS": 2,
+   "visualPrompt": "Wide side view of @strada from the ocean side, at 90 degrees to the road, chest height; the bottom of the frame ends at the narrow 1.5 m dirt shoulder, nothing below it is visible. In the near lane (between the near white edge line and the double yellow centre line) the empty @supercar, top down, doors closed, is seen exactly side-on, filling the left half of the frame, its nose pointing to viewer-right toward the bend, nobody inside, smooth clean flanks with no side vent or badge. Its near side is the passenger side: @borsa sits low on the near passenger seat cushion behind the closed door, so only its leopard top frame and the two short leopard handles show above the door edge. About 4 m downhill of the car, at the right of the frame and at the SAME distance from the camera as the car, @donna stands on the narrow shoulder right at the road edge, in three-quarter profile facing viewer-left toward the car, @gattino held in her right arm against her chest, left hand free. True scale: she is 1.70 m and the car only 1.25 m tall, so her shoulders are clearly above the top of the windshield and the car is about 2.6 times as long as she is tall. Behind the road the golden rock wall and hillside.",
+   "motionPrompt": "From the very first frame the empty car is already rolling forward on its own, by gravity, in a straight line toward viewer-right: the front wheel visibly turns and the whole car clearly moves about one metre along the road during the shot, a steady creep that gently gains speed; it never stops, reverses or jolts. Her head turns and her eyes land on the bag low on the passenger seat; she holds the kitten in her right arm and takes one quick step toward the road edge. Modern, energetic commercial pace: crisp, decisive movement.",
+   "camera": "Wide side view at chest height from the ocean side, locked off: no pan, zoom or reframing.",
+   "voiceover": "",
+   "sfx": "faint tire creak on gravel, a pebble crunching",
+   "shotType": "vehicle",
+   "actionStart": "Car parked and still at viewer-left, nose toward viewer-right, bag low on its passenger seat; woman at viewer-right on the shoulder, kitten in her right arm.",
+   "actionEnd": "Car creeping toward viewer-right, front wheel turning; woman one step nearer the road edge, eyes on the bag.",
+   "continuity": {
+    "bag": "low on the passenger seat",
+    "car.position": "creeping forward in its lane, just started rolling",
+    "kitten": "held in her right arm",
+    "woman.position": "on the ocean-side shoulder, one step from the road edge"
+   },
+   "mustNot": [
+    "the car stays still",
+    "the passenger door opens",
+    "anyone inside the car",
+    "smoke or dust",
+    "ocean, cliff drop or guardrail in view"
+   ],
+   "transition": "cut",
+   "screenDirection": "left_to_right",
+   "blocking": {
+    "camera": "ocean side at the shoulder, looking inland at 90 degrees, locked off",
+    "start": [
+     {
+      "who": "@donna",
+      "side": "right",
+      "depth": "middle",
+      "posture": "standing on the shoulder, three-quarter profile toward the car",
+      "holds": "kitten in her right arm",
+      "facing": "the car"
+     },
+     {
+      "who": "@supercar",
+      "side": "left",
+      "depth": "middle",
+      "posture": "parked, still, nose to viewer-right"
+     }
+    ],
+    "end": [
+     {
+      "who": "@donna",
+      "side": "right",
+      "depth": "middle",
+      "posture": "one step nearer the road edge",
+      "holds": "kitten in her right arm",
+      "facing": "the bag on the passenger seat"
+     },
+     {
+      "who": "@supercar",
+      "side": "left",
+      "depth": "middle",
+      "posture": "creeping toward viewer-right"
+     }
+    ]
+   },
+   "acting": "A faint creak: her eyes skip the car and land straight on the bag.",
+   "useGeography": true,
+   "tags": []
+  },
+  {
+   "title": "Lo scatto per la borsa",
+   "durationS": 3,
+   "visualPrompt": "Tight side-on medium shot from the ocean edge, waist-up. @donna stands at the left of the frame beside the red @supercar, in clean profile facing viewer-right, sunglasses on, @gattino cradled in her right arm against her chest, her left arm behind her body, eyes on @borsa. Only a section of the car body and the closed near door are in frame, nose pointing to viewer-right. @borsa rests low on the passenger seat ahead of her, its leopard top just above the door edge. Rock cliff behind, warm late light.",
+   "motionPrompt": "Locked-off camera: the cliff and rocks behind stay perfectly still the whole time. The red convertible is already rolling slowly from viewer-left to viewer-right across the frame at constant slow speed, its door, seat and bag sliding steadily to the right. @donna, in profile facing right, dashes forward one quick step to catch up: her LEFT arm swings out from behind her body over the door, her left hand grabs both handles of @borsa and lifts it off the seat. Her RIGHT arm keeps @gattino against her chest.",
+   "camera": "50mm waist-up, locked off, static, no zoom, no pan; the background never moves",
+   "voiceover": "",
+   "sfx": "slow tire roll on asphalt, a soft leather grab",
+   "shotType": "action",
+   "actionStart": "The car is already rolling from viewer-left to viewer-right; @donna at the left in profile facing right beside the door, kitten in her right arm, left arm behind her body; bag low on the passenger seat ahead of her.",
+   "actionEnd": "@donna's left hand lifts @borsa by both handles just clear of the seat; kitten still in her right arm; the car has rolled further to viewer-right, background unchanged.",
+   "continuity": {
+    "bag": "gripped by both handles in her left hand, lifted just clear of the seat",
+    "car.doors": "closed",
+    "car.driver": "empty",
+    "car.position": "moving steadily to viewer-right at constant speed",
+    "woman.hands": "left hand grips the bag, right arm holds the kitten the whole time"
+   },
+   "mustNot": [
+    "camera never moves, background never moves",
+    "car never stops or slows, keeps rolling to viewer-right",
+    "door never opens",
+    "kitten never leaves her right arm",
+    "no third hand",
+    "no legs in the car",
+    "bag keeps its shape, never floats"
+   ],
+   "transition": "cut",
+   "screenDirection": "left_to_right",
+   "blocking": null,
+   "acting": "",
+   "useGeography": true,
+   "tags": []
+  },
+  {
+   "title": "Sollievo",
+   "durationS": 4,
+   "visualPrompt": "Medium close-up of @donna from the waist up, standing on the ocean-side shoulder of @strada and facing the camera, which looks inland from the ocean edge: @gattino tucked in her right arm against her chest; with her left hand she holds @borsa by its two short leopard handles gathered together, the bag hanging upright in front of her waist with its front flat to the camera, the three diamonds in one straight horizontal row clearly visible. Behind her the road runs straight across the frame from left to right, parallel to the image, soft and out of focus; in the near lane just behind her the red @supercar is seen side-on, nose pointing to viewer-right, rolling slowly toward the right edge of the frame; beyond the road the golden rock wall.",
+   "motionPrompt": "She checks the bag's handles, clasp and centre diamond one by one. Once all three are intact her shoulders drop, her head lifts slightly and a small, clearly readable relieved smile forms, a slow breath visibly moves her chest; she draws the bag against her chest with one small protective pat, then looks down at the kitten, the soft smile still on her face. The out-of-focus car keeps rolling to viewer-right and leaves the frame behind her.",
+   "camera": "70mm F2, camera on the ocean edge facing her at chest height, very slow push-in of a few centimeters, almost static",
+   "voiceover": "",
+   "sfx": "distant tire roll fading, a soft breath of wind",
+   "shotType": "character",
+   "actionStart": "@donna center, waist up, eyes down on the bag hanging from her left hand, its front flat to the camera; behind her, out of focus, the car side-on in the near lane, nose to viewer-right, rolling toward the right edge",
+   "actionEnd": "@donna center close, the bag drawn safely against her chest in her left hand, one hand giving it a small pat; her eyes settle on the kitten in her right arm; the background road is empty and the car is gone out of frame to viewer-right",
+   "continuity": {
+    "car.position": "out of frame, rolling toward the edge at the bend"
+   },
+   "mustNot": [
+    "she never looks into the camera",
+    "the car never comes into focus and never crosses in front of her",
+    "the bag never changes shape or color",
+    "no frozen or glassy stare",
+    "no exaggerated or theatrical expression: the relief is a soft smile, a slow exhale and lowered shoulders"
+   ],
+   "transition": "cut",
+   "screenDirection": "left_to_right",
+   "blocking": {
+    "camera": "on the ocean edge facing her, close",
+    "start": [
+     {
+      "who": "@donna",
+      "side": "center",
+      "depth": "near",
+      "posture": "standing",
+      "holds": "the bag in her left hand and the kitten in her right arm",
+      "facing": "the bag, now pressed against her chest"
+     },
+     {
+      "who": "@supercar",
+      "side": "right",
+      "depth": "far",
+      "posture": "rolling slowly toward viewer-right, out of focus"
+     }
+    ],
+    "end": [
+     {
+      "who": "@donna",
+      "side": "center",
+      "depth": "near",
+      "posture": "standing",
+      "holds": "the bag in her left hand and the kitten in her right arm",
+      "facing": "the kitten"
+     },
+     {
+      "who": "@supercar",
+      "side": "gone"
+     }
+    ]
+   },
+   "acting": "Scene direction: verify that the important thing survived. Motive: she made this bag by hand. Tactic: her eyes check the handles, clasp and centre diamond; when all are intact her shoulders drop, a soft smile and a slow exhale show the relief, she pats the bag once and looks down at the kitten. Her eyes stay engaged, never vacant.",
+   "useGeography": true,
+   "tags": []
+  },
+  {
+   "title": "La caduta suggerita",
+   "durationS": 3,
+   "visualPrompt": "View from behind her, at shoulder height on the ocean-side shoulder, looking along the road toward the sharp left bend. @donna stands in the left foreground seen from behind in three-quarter profile, a calm satisfied half-smile visible on her cheek, @gattino in her right arm against her chest, @borsa hanging from her left hand by its two short leopard handles. At the bend beside the lone cypress, a low old stone roadside wall has a small gap broken open, and a large cloud of golden dust rises and drifts from it. The road is empty, the car is gone.",
+   "motionPrompt": "@donna stands with her back to the camera, then slowly turns her head over her left shoulder and looks straight into the camera with a calm, satisfied half-smile, sunglasses on. Her body stays turned away, the bag hangs steady in her left hand, the kitten stays in her right arm. Behind her the dust cloud at the gap in the wall swells and drifts upward and sideways in the breeze. Her hair moves gently. Very slow push-in.",
+   "camera": "50mm at shoulder height behind her, very slow push-in of a few centimetres, no zoom",
+   "voiceover": "",
+   "sfx": "a distant stone clatter, a long fading thud from far below, soft wind",
+   "shotType": "character",
+   "actionStart": "@donna seen from behind at left, bag in her left hand, kitten in her right arm; at the bend a small gap in the low stone wall with a medium dust cloud; road empty",
+   "actionEnd": "@donna from behind, head turned over her left shoulder looking into the camera with a satisfied half-smile; the dust cloud at the gap now larger and drifting; road empty",
+   "continuity": {
+    "car.position": "gone over the edge at the bend, not visible",
+    "wall": "low stone roadside wall with one small gap, large dust cloud above it",
+    "woman.hands": "left hand holds the bag by both handles, right arm holds the kitten"
+   },
+   "mustNot": [
+    "no car visible anywhere",
+    "the bag never changes shape, colour or handles",
+    "no chain or long strap",
+    "no fire, no explosion, no black smoke",
+    "no other people",
+    "her body never turns to face the camera, only her head turns over the shoulder"
+   ],
+   "transition": "cut",
+   "screenDirection": "static",
+   "blocking": null,
+   "acting": "",
+   "useGeography": false,
+   "tags": []
+  },
+  {
+   "title": "Packshot",
+   "durationS": 2.5,
+   "visualPrompt": "@borsa standing alone on a sunlit stone ledge above the Pacific Ocean at golden hour, front with the three diamonds facing the camera, the leopard strap resting beside it; soft ocean and sky behind; free empty space in the upper third of the frame for a logo.",
+   "motionPrompt": "Only the light moves softly across the leather; the bag stays perfectly still and identical; the camera moves in slowly.",
+   "camera": "50mm macro F2, eye level with the bag, very slow push-in of a few centimeters, focus locked on the bag",
+   "voiceover": "",
+   "sfx": "a final soft musical hit, waves far below",
+   "shotType": "packshot",
+   "actionStart": "the bag centered on the stone ledge, sharp; the ocean soft behind",
+   "actionEnd": "the bag slightly larger in the frame, still sharp and identical",
+   "continuity": {
+    "bag": "standing alone on a sunlit stone ledge above the ocean"
+   },
+   "mustNot": [
+    "the bag never moves, rotates or changes shape",
+    "no text or logo in the image",
+    "no people"
+   ],
+   "transition": "time_jump",
+   "screenDirection": "static",
+   "blocking": null,
+   "acting": "",
+   "useGeography": true,
+   "tags": []
+  }
+ ],
+ "elements": [
+  {
+   "handle": "borsa",
+   "name": "Borsa fatta a mano",
+   "kind": "prop",
+   "description": "Handmade women's handbag, real size 42 cm wide, 27 cm tall, 17 cm deep: a structured rectangular frame/doctor-bag shape. Body in very dark chocolate-brown (almost black) pebbled faux leather. The top opening and frame trim are covered in grey-beige leopard print with dark brown spots. On the front, in the lower-middle area, three large stitched diamond appliques in a horizontal row touching at the tips, together spanning about two thirds of the bag width: leopard print on the left, a shimmering metallic champagne-silver (warm grey metallic, NOT white, NOT cream) diamond in the center, leopard print on the right. Small leopard-print folded tab at the top center. Two short flat leopard-print faux-leather handles: one on the front and one on the back, each clipped at both ends to gold swivel snap hooks at the top corners (in the reference photos only the front handle is visible, lying down across the front). It is carried by hand, both handles gathered together above the bag. Bottom with four small silver cone feet. Lining: beige cotton with white daisies and red ladybugs, one open inner pocket and one zipped inner pocket. Never: logos, brand marks, monograms, chain straps, a single long shoulder strap, extra diamonds, white center diamond, small diamonds, different colors, glossy patent leather.",
+   "rules": [
+    "Close-ups and packshots (bag large in the frame): exactly three large diamond appliques in one horizontal row on the front, tips touching: leopard, grey-silver metallic, leopard. When the bag is small in the frame (wide or medium shots), the diamonds only need to read as a lighter band of diamond shapes across the front: judge shape, colours, handles and size instead.",
+    "Two short flat leopard-print handles, one on the front and one on the back, each clipped at both ends to gold snap hooks at the top corners; carried by hand with both handles gathered together above the bag. Never a single long strap, a shoulder strap, a chain or a rigid arch.",
+    "True size 42 x 27 x 17 cm: about as wide as the woman's hips and as tall as her forearm from elbow to wrist; it is never wider than her hips or as tall as her torso."
+   ]
+  },
+  {
+   "handle": "donna",
+   "name": "Donna elegante",
+   "kind": "character",
+   "description": "Elegant woman, about 38 years old, sun-kissed skin, shoulder-length wavy honey-brown hair, light natural makeup, ONE pair of large oversized dark sunglasses worn on her eyes. Wears a flowing cream-white silk midi dress with thin straps, nude flat sandals, small gold hoop earrings. Graceful, confident, slightly theatrical expressions. Never: a second pair of sunglasses, sunglasses pushed up on her head, different hair color or length, different outfit, visible tattoos, logos on clothing.",
+   "rules": [
+    "Same outfit in every shot: cream-white silk midi dress with thin straps, nude flat sandals, small gold hoops.",
+    "Shoulder-length wavy honey-brown hair in every shot.",
+    "Exactly one pair of dark sunglasses, worn on her eyes in every shot; nothing on top of her head but her hair."
+   ]
+  },
+  {
+   "handle": "gattino",
+   "name": "Gattino",
+   "kind": "character",
+   "description": "Tiny fluffy orange tabby kitten, about 8 weeks old, big green eyes, white chest and paws. Never: adult cat, different colors.",
+   "rules": [
+    "Exactly one kitten, small enough to sit in one hand, at real-world scale next to the woman and the car."
+   ]
+  },
+  {
+   "handle": "strada",
+   "name": "Strada costiera senza guardrail",
+   "kind": "environment",
+   "description": "The exact coastal road of its reference image: narrow two-lane asphalt road with double yellow center line, carved into steep golden cliffs high above the Pacific Ocean, Big Sur style, warm golden-hour light. The road slopes downhill and curves into a sharp bend. The ocean-side edge has NO guardrail and NO barrier: only a narrow dirt shoulder with dry golden grass and low shrubs, then a sheer drop to the waves. Never: guardrails, metal rails, wooden posts, fences, walls, other cars, people, buildings, signs with text.",
+   "rules": []
+  },
+  {
+   "handle": "supercar",
+   "name": "Supercar rossa",
+   "kind": "prop",
+   "description": "The exact fictional convertible sports car of its reference sheets: deep metallic cherry-red paint with subtle metallic flake, top down, tan leather interior, long sculpted hood, thin horizontal LED headlights, wide horizontal black mesh grille, black five-spoke wheels. Same shape and same red in every shot. Completely clean hood, nose and sides: smooth front fenders with NO side vent, NO gill, NO chrome strip, NO emblem, NO badge, NO shield, NO animal logo, NO lettering. Never: brand badges, prancing horse, logos, fender vents or gills, readable license plates, any text, a different car model, a brighter or orange-red paint.",
+   "rules": [
+    "Left-hand drive: the steering wheel is on the LEFT seat, the right seat is the passenger seat.",
+    "Two seats only, top always down.",
+    "Smooth, uninterrupted bodywork exactly as in the reference sheets: no side vent, gill, chrome strip, badge, emblem or lettering on the front fenders, doors, nose, grille or rear."
+   ]
+  }
+ ]
+}

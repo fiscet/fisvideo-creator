@@ -59,6 +59,15 @@ The harness exists so that money is not spent on wrong clips. The rules live in 
 
 The working instructions for the assistant are in the MCP server (`INSTRUCTIONS` in `apps/mcp/src/server.ts`): they reach the client at every connection.
 
+## Project documents and the prompt compiler
+
+- **Documents** (`project-docs.ts`, `markdown-doc.ts`): `bible.md`, `scenes.md`, `generation_rules.md` per project (the last falls back to `config/generation_rules.md`). Plain Markdown split by heading; no meaning is parsed from the prose.
+- **Config** (`project-config.ts`, `projects.config_json`, migration 11): `docsVersion`, `defaultImageModel`, `defaultVideoModel`, `defaultResolution`, `clipPromptMaxChars` and `promptSources` (the map from document sections to prompts). `configView` adds what is derived (duration, scene count) and the columns that already exist (format, budget, per-scene cap). Scenes got `tags` (location scopes). `config-import.ts` imports a hand-written `project_config.json` once.
+- **Compiler** (`prompt-compiler.ts`): pure function. Input: the scene sections built by `direction.ts` (unchanged), the document units selected by `selectUnits`, extra user instructions, the render function and the limits. Output: the prompt plus a trace (included/dropped/duplicates/conflicts/warnings/errors). `Studio.prepare` calls it for keyframes and clips; `Studio.previewPrompt` exposes the trace (`estimate_cost` with `preview`). Costs, budgets, per-scene caps, `userApproval` and pilot tests are untouched: they act on the same `Prepared` object after compilation, and an `errors` entry makes `generate` refuse (`prompt_too_long`).
+- **Text analysis** (`text-analysis.ts`): duplicate detection (overlap of content words) and a deliberately conservative conflict detector (same sentence topic, negation-aware). It reports; it never edits.
+- **Lint** (`doc-lint.ts`): documents against each other, the shot list, the database and the config.
+- **Compatibility**: a project without `docsVersion: 2` keeps the previous bible (regenerated auto block) and gets no document sections in prompts. The old silent `slice` of an over-long prompt is gone: it is reported instead.
+
 ## Asynchronous generations
 
 `generate` sends the request to the provider, saves `request_id` in the database and answers immediately. `check_generations` polls the provider, downloads the file into the project folder and updates status and cost.
@@ -93,7 +102,8 @@ data/
       elements/<handle>/              reference images of the project's elements
       images/ audio/ video/           files named after the asset (s2-keyframe-3.png)
       qa/                             contact sheets of the checks
-      bible.md                        project bible
+      bible.md scenes.md              project documents (generation_rules.md optional)
+      project_config.json             optional, imported once into the database
   exports/<project-name>-<date>/
     scene-01-<title>/                 approved assets: keyframe, clip, voice, effects
     storyboard.md  bible.md  project.json

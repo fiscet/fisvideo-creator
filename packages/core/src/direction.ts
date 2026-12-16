@@ -110,11 +110,13 @@ export function keyframeSections(scene: Scene, state: ShotState, project: Pick<P
  * Maximum length of a clip prompt. Video models follow the first lines and treat the
  * rest as noise: prompts of 8,000-11,000 characters with all the rules of the film produced
  * wrong backgrounds, duplicated objects and the geographies of other scenes (2026-12-14).
+ * Lowered to ~100 words (2026-12-16): the models were trained on short prompts, and the long ones
+ * with many rules still gave wrong results. Override with CLIP_PROMPT_MAX in .env.
  */
-export const CLIP_PROMPT_MAX = 1500;
+export const CLIP_PROMPT_MAX = Number(process.env.CLIP_PROMPT_MAX) > 0 ? Number(process.env.CLIP_PROMPT_MAX) : 700;
 
 /** Fixed prohibitions at the end of every clip, in short form. */
-export const CLIP_RESTRICTIONS_SHORT = "No on-screen text or logos. No other people or animals, also inside vehicles. Nothing appears or disappears without a visible cause.";
+export const CLIP_RESTRICTIONS_SHORT = "Clean image, free of text and logos. Only the people and objects of the first frame; every change has a visible cause.";
 
 export interface ClipPromptOptions {
   /**

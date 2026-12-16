@@ -9,6 +9,7 @@ const base: Scene = {
   id: "x",
   projectId: "p",
   useGeography: true,
+  tags: [],
   position: 1,
   title: "t",
   durationS: 5,
@@ -159,9 +160,9 @@ describe("blocking, acting and new rules", () => {
     expect(p).toMatch(/^Start exactly from the given first frame/);
     expect(p).toContain("Only Mila, Nuvi grande appear.");
     expect(p).toContain("Performance: Mila wants Nuvi to trust her");
-    expect(p).toContain("No on-screen text or logos.");
+    expect(p).toContain("free of text and logos");
     expect(p).not.toContain("Blocking in viewer coordinates");
-    expect(p.length).toBeLessThanOrEqual(1500);
+    expect(p.length).toBeLessThanOrEqual(700);
   });
 
   it("the judges check the product and the image judge also receives its reference image", async () => {

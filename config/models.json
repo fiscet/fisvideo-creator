@@ -101,6 +101,164 @@
       }
     },
     {
+      "id": "ci-seedance-2-i2v-480p",
+      "label": "Seedance 2.0, image-to-video 480p (drafts) [CheaperInference]",
+      "provider": "cheaperinference",
+      "kind": "video",
+      "endpoint": "/v1/videos/generations",
+      "input": {
+        "prompt": "prompt",
+        "startImage": "image_url",
+        "duration": {
+          "field": "duration_seconds",
+          "min": 4,
+          "max": 15
+        },
+        "aspectRatio": "aspect_ratio",
+        "fixed": {
+          "model": "seedance-2.0",
+          "resolution": "480p",
+          "audio": false
+        }
+      },
+      "output": {
+        "urlPath": "videos.0.url"
+      },
+      "pricing": {
+        "unit": "second",
+        "usd": 0.0572,
+        "verified": false,
+        "note": "Catalog price at 480p (720p $0.1285, 1080p $0.318). Request fields copied from the HappyWan entry and duration limits are estimates, to confirm with the first pilot clip. The endpoint has no end-frame field."
+      }
+    },
+    {
+      "id": "ci-seedance-2-fast-i2v-480p",
+      "label": "Seedance 2.0 Fast, image-to-video 480p [CheaperInference]",
+      "provider": "cheaperinference",
+      "kind": "video",
+      "endpoint": "/v1/videos/generations",
+      "input": {
+        "prompt": "prompt",
+        "startImage": "image_url",
+        "duration": {
+          "field": "duration_seconds",
+          "min": 4,
+          "max": 15
+        },
+        "aspectRatio": "aspect_ratio",
+        "fixed": {
+          "model": "seedance-2.0-fast",
+          "resolution": "480p",
+          "audio": false
+        }
+      },
+      "output": {
+        "urlPath": "videos.0.url"
+      },
+      "pricing": {
+        "unit": "second",
+        "usd": 0.0457,
+        "verified": false,
+        "note": "Catalog price at 480p (720p $0.1028). Request fields copied from the HappyWan entry and duration limits are estimates, to confirm with the first pilot clip. The endpoint has no end-frame field."
+      }
+    },
+    {
+      "id": "ci-seedance-2-5-i2v-480p",
+      "label": "Seedance 2.5, image-to-video 480p (first frame, not reference mode) [CheaperInference]",
+      "provider": "cheaperinference",
+      "kind": "video",
+      "endpoint": "/v1/videos/generations",
+      "input": {
+        "prompt": "prompt",
+        "startImage": "image_url",
+        "duration": {
+          "field": "duration_seconds",
+          "min": 4,
+          "max": 15
+        },
+        "aspectRatio": "aspect_ratio",
+        "fixed": {
+          "model": "seedance-2.5",
+          "resolution": "480p",
+          "audio": false
+        }
+      },
+      "output": {
+        "urlPath": "videos.0.url"
+      },
+      "pricing": {
+        "unit": "second",
+        "usd": 0.0874,
+        "verified": false,
+        "note": "Catalog price at 480p (720p $0.1965, 1080p $0.4833). Used with a start image only: the reference-to-video mode has been unreliable in the projects. Request fields copied from the HappyWan entry and duration limits are estimates, to confirm with the first pilot clip. The endpoint has no end-frame field."
+      }
+    },
+    {
+      "id": "ci-veo-3-1-fast-i2v",
+      "label": "Veo 3.1 Fast, image-to-video 720p [CheaperInference]",
+      "provider": "cheaperinference",
+      "kind": "video",
+      "endpoint": "/v1/videos/generations",
+      "input": {
+        "prompt": "prompt",
+        "startImage": "image_url",
+        "duration": {
+          "field": "duration_seconds",
+          "allowed": [
+            4,
+            6,
+            8
+          ]
+        },
+        "aspectRatio": "aspect_ratio",
+        "fixed": {
+          "model": "veo-3.1-fast-generate-001",
+          "resolution": "720p",
+          "audio": false
+        }
+      },
+      "output": {
+        "urlPath": "videos.0.url"
+      },
+      "pricing": {
+        "unit": "second",
+        "usd": 0.065,
+        "verified": false,
+        "note": "Catalog price at 720p without audio (1080p the same, 4K $0.195). Request fields copied from the HappyWan entry and duration limits are estimates, to confirm with the first pilot clip. The endpoint has no end-frame field."
+      }
+    },
+    {
+      "id": "ci-wan-v2-6-i2v",
+      "label": "Wan 2.6, image-to-video 720p [CheaperInference]",
+      "provider": "cheaperinference",
+      "kind": "video",
+      "endpoint": "/v1/videos/generations",
+      "input": {
+        "prompt": "prompt",
+        "startImage": "image_url",
+        "duration": {
+          "field": "duration_seconds",
+          "min": 5,
+          "max": 15
+        },
+        "aspectRatio": "aspect_ratio",
+        "fixed": {
+          "model": "wan-v2.6-i2v",
+          "resolution": "720p",
+          "audio": false
+        }
+      },
+      "output": {
+        "urlPath": "videos.0.url"
+      },
+      "pricing": {
+        "unit": "second",
+        "usd": 0.065,
+        "verified": false,
+        "note": "Catalog price at 720p (1080p $0.0975). Request fields copied from the HappyWan entry and duration limits are estimates, to confirm with the first pilot clip. The endpoint has no end-frame field."
+      }
+    },
+    {
       "id": "ci-happywan-r2v",
       "label": "HappyWan, reference-to-video 720p [CheaperInference]",
       "provider": "cheaperinference",
