@@ -4,9 +4,9 @@ import type { Element, ElementKind, Project, Scene, ShotType } from "./domain/ty
 import { StudioError } from "./errors.js";
 
 /**
- * Regole di casa: controlli che valgono per OGNI video, in config/rules.json.
- * Ogni regola è una frase verificabile a vista; i giudici rispondono a ognuna (ok / non ok)
- * e una regola violata boccia l'inquadratura. Le condizioni `when` decidono dove si applica.
+ * House rules: checks that apply to EVERY video, in config/rules.json.
+ * Each rule is a sentence that can be verified by eye; the judges answer each one (ok / not ok)
+ * and a violated rule fails the shot. The `when` conditions decide where it applies.
  */
 export type RuleTarget = "keyframe" | "clip" | "cut";
 
@@ -20,11 +20,11 @@ const HouseRuleSchema = z.object({
     .object({
       targets: z.array(z.enum(["keyframe", "clip", "cut"])).optional(),
       shotTypes: z.array(z.enum(SHOT_TYPES)).optional(),
-      /** Almeno un element di questo tipo citato nella scena. */
+      /** At least one element of this kind mentioned in the scene. */
       elementKinds: z.array(z.enum(ELEMENT_KINDS)).optional(),
-      /** Almeno una di queste parole nei testi della scena (minuscole, parola intera). */
+      /** At least one of these words in the scene texts (lowercase, whole word). */
       keywords: z.array(z.string()).optional(),
-      /** Solo se la scena ha il blocking compilato. */
+      /** Only if the scene has its blocking filled in. */
       hasBlocking: z.boolean().optional(),
     })
     .default({}),
@@ -39,13 +39,13 @@ export function loadHouseRules(path: string): HouseRule[] {
   try {
     raw = JSON.parse(readFileSync(path, "utf8"));
   } catch (e) {
-    throw new StudioError("invalid_input", `config/rules.json non leggibile: ${(e as Error).message}`);
+    throw new StudioError("invalid_input", `config/rules.json is not readable: ${(e as Error).message}`);
   }
   const parsed = RulesFileSchema.safeParse(raw);
-  if (!parsed.success) throw new StudioError("invalid_input", `config/rules.json non valido: ${z.prettifyError(parsed.error)}`);
+  if (!parsed.success) throw new StudioError("invalid_input", `config/rules.json is not valid: ${z.prettifyError(parsed.error)}`);
   const ids = new Set<string>();
   for (const r of parsed.data.rules) {
-    if (ids.has(r.id)) throw new StudioError("invalid_input", `config/rules.json: id ripetuto "${r.id}"`);
+    if (ids.has(r.id)) throw new StudioError("invalid_input", `config/rules.json: duplicate id "${r.id}"`);
     ids.add(r.id);
   }
   return parsed.data.rules;
@@ -62,7 +62,7 @@ function applies(rule: HouseRule, scene: Scene, elements: Element[], target: Rul
   const w = rule.when;
   if (w.targets && !w.targets.includes(target)) return false;
   if (w.shotTypes && !w.shotTypes.includes(scene.shotType as ShotType)) {
-    // shotTypes e keywords sono alternative: basta una delle due.
+    // shotTypes and keywords are alternatives: either one is enough.
     if (!w.keywords) return false;
   }
   if (w.keywords) {
@@ -76,13 +76,13 @@ function applies(rule: HouseRule, scene: Scene, elements: Element[], target: Rul
   return true;
 }
 
-/** Regole positive che entrano nel prompt: regole degli element citati e regole fisse del progetto. */
+/** Positive rules that go into the prompt: rules of the mentioned elements and the project's fixed rules. */
 export function promptRules(project: Pick<Project, "invariants">, elements: Element[]): string[] {
   const fromElements = elements.flatMap((e) => (e.rules ?? []).map((r) => `@${e.handle}: ${r}`));
   return dedupe([...fromElements, ...(project.invariants ?? [])]);
 }
 
-/** Tutti i controlli obbligatori per il giudice: regole di casa applicabili, regole degli element, regole del progetto. */
+/** Every mandatory check for the judge: applicable house rules, element rules, project rules. */
 export function checkRules(house: HouseRule[], project: Pick<Project, "invariants">, scene: Scene, elements: Element[], target: RuleTarget): string[] {
   const fromHouse = house.filter((r) => applies(r, scene, elements, target)).map((r) => r.check);
   return dedupe([...fromHouse, ...promptRules(project, elements)]);

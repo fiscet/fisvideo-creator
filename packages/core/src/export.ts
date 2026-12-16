@@ -7,31 +7,31 @@ import type { Studio } from "./studio.js";
 import { slugify, uniqueBase } from "./util.js";
 
 export interface ExportOptions {
-  /** Cartella in cui creare la cartella dell'export (anche con ~). Predefinita: data/esportazioni. */
+  /** Folder in which to create the export folder (also accepts ~). Default: data/exports. */
   destDir?: string;
-  /** Copia anche gli asset non approvati, in tutti-gli-asset/. */
+  /** Also copies the unapproved assets, into all-assets/. */
   includeAll?: boolean;
 }
 
 export interface ExportResult {
   path: string;
   files: string[];
-  /** Asset approvati o richiesti il cui file non è disponibile in locale. */
+  /** Approved or requested assets whose file is not available locally. */
   missing: string[];
 }
 
-const STAGE_LABEL: Record<Stage, string> = { keyframe: "keyframe", clip: "clip", voiceover: "voce", sfx: "effetti" };
+const STAGE_LABEL: Record<Stage, string> = { keyframe: "keyframe", clip: "clip", voiceover: "voiceover", sfx: "sfx" };
 const APPROVED: Record<Stage, keyof Scene> = {
   keyframe: "approvedKeyframeId",
   clip: "approvedClipId",
   voiceover: "approvedVoiceoverId",
   sfx: "approvedSfxId",
 };
-const KIND_DIR = { image: "immagini", audio: "audio", video: "video" } as const;
+const KIND_DIR = { image: "images", audio: "audio", video: "video" } as const;
 
 /**
- * Esporta un progetto in una cartella autonoma: una sottocartella per scena con gli asset
- * approvati, storyboard.md leggibile, bibbia.md e project.json con tutti i metadati e i costi.
+ * Exports a project into a self-contained folder: one subfolder per scene with the approved
+ * assets, a readable storyboard.md, bible.md and project.json with all metadata and costs.
  */
 export async function exportProject(studio: Studio, projectId: string, opts: ExportOptions = {}): Promise<ExportResult> {
   const summary = studio.getProjectSummary(projectId);
@@ -46,7 +46,7 @@ export async function exportProject(studio: Studio, projectId: string, opts: Exp
   const d = new Date();
   const p2 = (n: number) => String(n).padStart(2, "0");
   const stamp = `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}`;
-  const root = join(parent, uniqueBase(parent, `${project.folder ?? (slugify(project.name) || "progetto")}-${stamp}`));
+  const root = join(parent, uniqueBase(parent, `${project.folder ?? (slugify(project.name) || "project")}-${stamp}`));
   await mkdir(root, { recursive: true });
 
   const files: string[] = [];
@@ -66,7 +66,7 @@ export async function exportProject(studio: Studio, projectId: string, opts: Exp
 
   const sceneLines: string[] = [];
   for (const scene of scenes) {
-    const dirName = `scena-${String(scene.position).padStart(2, "0")}-${slugify(scene.title) || "senza-titolo"}`;
+    const dirName = `scene-${String(scene.position).padStart(2, "0")}-${slugify(scene.title) || "untitled"}`;
     const sceneDir = join(root, dirName);
     const approvedNames: string[] = [];
     for (const stage of ["keyframe", "clip", "voiceover", "sfx"] as const) {
@@ -77,39 +77,39 @@ export async function exportProject(studio: Studio, projectId: string, opts: Exp
       approvedNames.push(`${STAGE_LABEL[stage]}: ${asset.name}`);
     }
     sceneLines.push(
-      `## Scena ${scene.position}: ${scene.title}`,
+      `## Scene ${scene.position}: ${scene.title}`,
       "",
-      `- Durata: ${scene.durationS} s`,
-      `- Visivo: ${scene.visualPrompt}`,
-      ...(scene.motionPrompt ? [`- Movimento: ${scene.motionPrompt}`] : []),
-      ...(scene.camera ? [`- Regia: ${scene.camera}`] : []),
-      `- Tipo di inquadratura: ${scene.shotType} · transizione: ${scene.transition}${scene.screenDirection ? ` · direzione: ${scene.screenDirection}` : ""}`,
-      ...(scene.actionStart ? [`- Inizio: ${scene.actionStart}`] : []),
-      ...(scene.actionEnd ? [`- Fine: ${scene.actionEnd}`] : []),
-      ...(Object.keys(scene.continuity).length ? [`- Stato a fine inquadratura: ${Object.entries(scene.continuity).map(([k, v]) => `${k} = ${v}`).join("; ")}`] : []),
-      ...(scene.mustNot.length ? [`- Divieti: ${scene.mustNot.join("; ")}`] : []),
-      ...(scene.blocking?.start.length ? [`- Posizioni iniziali: ${scene.blocking.start.map(blockingLine).join("; ")}`] : []),
-      ...(scene.blocking?.end.length ? [`- Posizioni finali: ${scene.blocking.end.map(blockingLine).join("; ")}`] : []),
-      ...(scene.acting ? [`- Recitazione: ${scene.acting}`] : []),
-      ...(scene.voiceover ? [`- Voce: ${scene.voiceover}`] : []),
-      ...(scene.sfx ? [`- Effetti: ${scene.sfx}`] : []),
-      `- Asset approvati: ${approvedNames.length ? approvedNames.join(", ") : "nessuno"}${approvedNames.length ? ` (cartella ${dirName}/)` : ""}`,
+      `- Duration: ${scene.durationS} s`,
+      `- Visual: ${scene.visualPrompt}`,
+      ...(scene.motionPrompt ? [`- Motion: ${scene.motionPrompt}`] : []),
+      ...(scene.camera ? [`- Direction: ${scene.camera}`] : []),
+      `- Shot type: ${scene.shotType} · transition: ${scene.transition}${scene.screenDirection ? ` · direction: ${scene.screenDirection}` : ""}`,
+      ...(scene.actionStart ? [`- Start: ${scene.actionStart}`] : []),
+      ...(scene.actionEnd ? [`- End: ${scene.actionEnd}`] : []),
+      ...(Object.keys(scene.continuity).length ? [`- State at the end of the shot: ${Object.entries(scene.continuity).map(([k, v]) => `${k} = ${v}`).join("; ")}`] : []),
+      ...(scene.mustNot.length ? [`- Prohibitions: ${scene.mustNot.join("; ")}`] : []),
+      ...(scene.blocking?.start.length ? [`- Starting positions: ${scene.blocking.start.map(blockingLine).join("; ")}`] : []),
+      ...(scene.blocking?.end.length ? [`- Ending positions: ${scene.blocking.end.map(blockingLine).join("; ")}`] : []),
+      ...(scene.acting ? [`- Acting: ${scene.acting}`] : []),
+      ...(scene.voiceover ? [`- Voiceover: ${scene.voiceover}`] : []),
+      ...(scene.sfx ? [`- Sound effects: ${scene.sfx}`] : []),
+      `- Approved assets: ${approvedNames.length ? approvedNames.join(", ") : "none"}${approvedNames.length ? ` (folder ${dirName}/)` : ""}`,
       "",
     );
   }
 
   if (opts.includeAll) {
-    for (const asset of assets) await copyAsset(asset, join(root, "tutti-gli-asset", KIND_DIR[asset.kind]), slugify(asset.name) || "asset");
+    for (const asset of assets) await copyAsset(asset, join(root, "all-assets", KIND_DIR[asset.kind]), slugify(asset.name) || "asset");
   }
 
   const md = [
     `# ${project.name}`,
     "",
     ...(project.brief ? [project.brief, ""] : []),
-    `- Formato: ${project.aspectRatio}`,
-    ...(project.styleNote ? [`- Stile: ${project.styleNote}`] : []),
-    `- Durata prevista: ${summary.totalDurationS} s`,
-    `- Spesa: $${summary.spentUsd.toFixed(2)}${project.budgetUsd !== null ? ` su $${project.budgetUsd.toFixed(2)}` : ""}`,
+    `- Format: ${project.aspectRatio}`,
+    ...(project.styleNote ? [`- Style: ${project.styleNote}`] : []),
+    `- Planned duration: ${summary.totalDurationS} s`,
+    `- Spent: $${summary.spentUsd.toFixed(2)}${project.budgetUsd !== null ? ` of $${project.budgetUsd.toFixed(2)}` : ""}`,
     "",
     ...sceneLines,
   ].join("\n");
@@ -131,8 +131,8 @@ export async function exportProject(studio: Studio, projectId: string, opts: Exp
   files.push(join(root, "project.json"));
 
   const bible = await studio.getBible(projectId);
-  await writeFile(join(root, "bibbia.md"), bible.markdown);
-  files.push(join(root, "bibbia.md"));
+  await writeFile(join(root, "bible.md"), bible.markdown);
+  files.push(join(root, "bible.md"));
 
   return { path: root, files, missing };
 }

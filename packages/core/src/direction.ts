@@ -1,8 +1,8 @@
 import type { Blocking, BlockingEntry, ContinuityState, Project, Scene } from "./domain/types.js";
 
 /**
- * Regia: stato di continuità tra le scene, compilazione dei prompt dalla specifica di inquadratura
- * e revisione della scaletta prima di spendere. Funzioni pure, senza database né provider.
+ * Direction: continuity state between scenes, prompt compilation from the shot specification
+ * and review of the shot list before spending. Pure functions, no database or providers.
  */
 
 export interface StateChange {
@@ -12,15 +12,15 @@ export interface StateChange {
 }
 
 export interface ShotState {
-  /** Stato nel primo frame (= stato finale della scena precedente). */
+  /** State in the first frame (= final state of the previous scene). */
   start: ContinuityState;
   /** Stato nell'ultimo frame. */
   end: ContinuityState;
-  /** Chiavi che cambiano durante l'inquadratura. */
+  /** Keys that change during the shot. */
   changes: StateChange[];
 }
 
-/** Calcola lo stato iniziale e finale di ogni scena, ereditando quello della precedente. */
+/** Computes the starting and final state of every scene, inheriting from the previous one. */
 export function shotStates(scenes: Pick<Scene, "continuity">[]): ShotState[] {
   let carry: ContinuityState = {};
   return scenes.map((s) => {
@@ -34,12 +34,12 @@ export function shotStates(scenes: Pick<Scene, "continuity">[]): ShotState[] {
   });
 }
 
-// ───────────────────────── Prompt dalla specifica ─────────────────────────
+// ───────────────────────── Prompt from the specification ─────────────────────────
 
 export interface PromptSection {
   label: string;
   text: string;
-  /** 0 = indispensabile; più alto = si toglie per primo se il prompt è troppo lungo. */
+  /** 0 = essential; higher = dropped first if the prompt is too long. */
   priority: number;
 }
 
@@ -62,7 +62,7 @@ export function blockingLine(e: BlockingEntry): string {
   return `${e.who} ${parts.join(", ")}`;
 }
 
-/** Chi è in campo all'inizio (lato diverso da gone). */
+/** Who is in frame at the start (side other than gone). */
 export function inFrame(entries: BlockingEntry[]): string[] {
   return entries.filter((e) => e.side !== "gone").map((e) => e.who);
 }
@@ -73,7 +73,7 @@ function blockingText(b: Blocking, which: "start" | "end"): string {
   return `Blocking in viewer coordinates${cam}, screen sides hold for the whole shot and nobody crosses the frame unless stated: ${list.map(blockingLine).join("; ")}.`;
 }
 
-/** Divieti fissi in coda a ogni clip: niente testo, niente persone in più, niente musica. */
+/** Fixed prohibitions at the end of every clip: no text, no extra people, no music. */
 export const CLIP_RESTRICTIONS =
   "Restrictions: no on-screen text, captions, logos or brand marks; no people other than those named; no music, only the natural sounds of this place; nothing appears or disappears without a visible cause.";
 
@@ -82,7 +82,7 @@ const bullets = (state: ContinuityState) =>
     .map(([k, v]) => `- ${k}: ${v}`)
     .join("\n");
 
-/** Sezioni del prompt di un keyframe (primo frame dell'inquadratura). */
+/** Sections of a keyframe prompt (first frame of the shot). */
 const hardRules = (project: { invariants?: string[] }): PromptSection[] =>
   project.invariants?.length
     ? [{ label: "hard_rules", text: `Hard rules, true in every frame:\n${project.invariants.map((r) => `- ${r}`).join("\n")}`, priority: 1 }]
@@ -107,30 +107,30 @@ export function keyframeSections(scene: Scene, state: ShotState, project: Pick<P
 }
 
 /**
- * Lunghezza massima del prompt di una clip. I modelli video seguono le prime righe e trattano il
- * resto come rumore: prompt da 8.000-11.000 caratteri con tutte le regole del film hanno prodotto
- * sfondi sbagliati, doppi oggetti e geografie di altre scene (14/12/2026).
+ * Maximum length of a clip prompt. Video models follow the first lines and treat the
+ * rest as noise: prompts of 8,000-11,000 characters with all the rules of the film produced
+ * wrong backgrounds, duplicated objects and the geographies of other scenes (2026-12-14).
  */
 export const CLIP_PROMPT_MAX = 1500;
 
-/** Divieti fissi in coda a ogni clip, in forma breve. */
+/** Fixed prohibitions at the end of every clip, in short form. */
 export const CLIP_RESTRICTIONS_SHORT = "No on-screen text or logos. No other people or animals, also inside vehicles. Nothing appears or disappears without a visible cause.";
 
 export interface ClipPromptOptions {
   /**
-   * Riga d'apertura che lega il primo frame. Per i modelli a riferimenti (reference-to-video) è
-   * l'unico modo di dire che Image 1 è il primo frame: va in cima, non in fondo.
+   * Opening line that binds the first frame. For reference models (reference-to-video) it is
+   * the only way to say that Image 1 is the first frame: it goes at the top, not at the bottom.
    */
   anchor?: string;
-  /** Righe "Keep X exactly as in Image N" per gli element passati come riferimento. */
+  /** "Keep X exactly as in Image N" lines for the elements passed as references. */
   identity?: string[];
   nativeAudio?: boolean;
 }
 
 /**
- * Prompt di una clip: solo ciò che si MUOVE in questa inquadratura. La composizione, la geografia e
- * l'aspetto di persone e oggetti sono già nel primo frame (e nelle sue regole, verificate sul
- * keyframe): ripeterli qui li fa dimenticare. Ordine: primo frame, azione, fine, camera, divieti.
+ * Clip prompt: only what MOVES in this shot. The composition, the geography and the
+ * look of people and objects are already in the first frame (and in its rules, checked on the
+ * keyframe): repeating them here makes the model forget them. Order: first frame, action, end, camera, prohibitions.
  */
 export function clipSections(scene: Scene, opts: ClipPromptOptions = {}): PromptSection[] {
   const out: PromptSection[] = [];
@@ -154,8 +154,8 @@ export function clipSections(scene: Scene, opts: ClipPromptOptions = {}): Prompt
 }
 
 /**
- * Unisce le sezioni e, se `render(testo)` supera `maxChars`, toglie le sezioni meno importanti
- * (priorità più alta per prima). Restituisce il prompt finale e le sezioni tolte.
+ * Joins the sections and, if `render(text)` exceeds `maxChars`, drops the least important sections
+ * (highest priority number first). Returns the final prompt and the dropped sections.
  */
 export function fitSections(
   sections: PromptSection[],
@@ -177,12 +177,12 @@ export function fitSections(
   return { prompt, dropped };
 }
 
-// ───────────────────────── Revisione della scaletta ─────────────────────────
+// ───────────────────────── Shot-list review ─────────────────────────
 
 export type ReviewSeverity = "error" | "warning" | "info";
 
 export interface DirectionIssue {
-  /** Posizione della scena (1, 2, ...), null se riguarda il progetto. */
+  /** Position of the scene (1, 2, ...), null if it concerns the project. */
   scene: number | null;
   severity: ReviewSeverity;
   code: string;
@@ -196,101 +196,101 @@ interface RiskRule {
   severity: ReviewSeverity;
   message: string;
   suggestion: string;
-  /** Salta la regola se la scena (o lo stato ereditato) la risolve già (es. lo stato delle portiere). */
+  /** Skips the rule if the scene (or the inherited state) already resolves it (e.g. the state of the doors). */
   unless?: (scene: Scene, state: ShotState) => boolean;
 }
 
 const hasKey = (scene: Scene, re: RegExp) => Object.keys(scene.continuity).some((k) => re.test(k)) || scene.mustNot.some((m) => re.test(m));
 
 /**
- * Azioni che i modelli video sbagliano spesso (emerse anche dai test reali). Ogni regola dice
- * cosa rischia e come riscrivere l'inquadratura. Le espressioni coprono inglese e italiano.
+ * Actions that video models often get wrong (also found in real tests). Each rule says
+ * what is at risk and how to rewrite the shot. The patterns cover English and Italian scene text.
  */
 export const RISK_RULES: RiskRule[] = [
   {
     code: "backward_motion",
     pattern: /\b(walk|walks|walking|step|steps|stepping|run|runs|running|moves?|moving|backs?)\s+(away\s+)?(backwards?|in reverse)\b|\bmoonwalk|all'indietro|a ritroso|indietreggia/i,
     severity: "warning",
-    message: "Una persona che si muove all'indietro: i modelli la rendono come scivolamento innaturale.",
-    suggestion: "Falla girare e camminare in avanti, oppure taglia sull'azione e riprendi da un'altra angolazione.",
+    message: "A person moving backwards: models render it as an unnatural glide.",
+    suggestion: "Have them turn and walk forwards, or cut on the action and pick it up from another angle.",
   },
   {
     code: "pov_small_subject",
     pattern: /\bPOV\b|point of view|over the dashboard|soggettiva|dal posto di guida/i,
     severity: "warning",
-    message: "Soggettiva: i soggetti piccoli e lontani escono fuori scala o sembrano appoggiati sugli oggetti in primo piano.",
-    suggestion: "Preferisci una ripresa over-the-shoulder o un campo medio; indica la distanza in metri e dove poggia il soggetto (es. 'on the asphalt, 15 m ahead').",
+    message: "POV shot: small, distant subjects come out of scale or look as if they rest on foreground objects.",
+    suggestion: "Prefer an over-the-shoulder shot or a medium shot; give the distance in metres and where the subject stands (e.g. 'on the asphalt, 15 m ahead').",
   },
   {
     code: "driverless_vehicle",
     pattern: /\b(empty|driverless|unmanned|no driver|nobody inside|without (a )?driver)\b|\brolls?\b|\brolling\b|senza (conducente|guidatore|nessuno)|vuota|scivola|rotola/i,
     severity: "warning",
-    message: "Veicolo che si muove senza conducente: i modelli lo fanno partire a motore, chiudono le portiere o gli fanno seguire la curva.",
-    suggestion: "Scrivi: motore spento, nessun fumo o polvere, velocità a passo d'uomo, traiettoria dritta; metti i divieti in mustNot e usa un frame finale.",
+    message: "Vehicle moving without a driver: models start the engine, close the doors or make it follow the bend.",
+    suggestion: "Write: engine off, no smoke or dust, walking-pace speed, straight trajectory; put the prohibitions in mustNot and use an end frame.",
     unless: (s) => s.mustNot.length >= 2,
   },
   {
     code: "door_state",
     pattern: /\bdoors?\b|portier/i,
     severity: "warning",
-    message: "Si parla di portiere ma il loro stato non è fissato: il modello può aprirle o chiuderle da solo.",
-    suggestion: "Aggiungi in continuity una chiave come 'auto.portiere' (aperte/chiuse, quale lato) e, se serve, un divieto in mustNot.",
+    message: "Doors are mentioned but their state is not fixed: the model may open or close them by itself.",
+    suggestion: "Add a key such as 'car.doors' (open/closed, which side) to continuity and, if needed, a prohibition in mustNot.",
     unless: (s, st) => hasKey(s, /door|portier/i) || Object.keys(st.start).some((k) => /door|portier/i.test(k)),
   },
   {
     code: "object_appears",
     pattern: /\b(grab|grabs|grabbing|snatch|snatches|picks? up|pulls? out|hands? over|takes? the)\b|afferra|prende|raccoglie|recupera|porge/i,
     severity: "warning",
-    message: "Presa di un oggetto: rischio che l'oggetto compaia dal nulla o cambi forma a metà azione.",
-    suggestion: "Fai vedere l'oggetto già nel primo frame, scrivi dove si trova in continuity e valuta un frame finale con l'oggetto in mano.",
+    message: "Grabbing an object: the object may appear from nowhere or change shape mid-action.",
+    suggestion: "Show the object already in the first frame, write where it is in continuity and consider an end frame with the object in hand.",
   },
   {
     code: "falling_vehicle",
     pattern: /\b(falls?|falling|plunges?|tumbles?|drops?)\b.*\b(cliff|edge|ravine|off)\b|\b(over|off) the (cliff|edge)\b|precipita|cade (giù|nel)|burrone/i,
     severity: "warning",
-    message: "Caduta di un veicolo: spesso resa come oggetto sospeso in aria o ritaglio 2D.",
-    suggestion: "Descrivi la fisica passo per passo (ruota anteriore oltre il ciglio, il muso si inclina, sparisce oltre il bordo), camera ferma, inquadratura breve.",
+    message: "Vehicle falling: often rendered as an object hanging in the air or a 2D cut-out.",
+    suggestion: "Describe the physics step by step (front wheel over the edge, the nose tips, it disappears past the edge), static camera, short shot.",
     unless: (s) => /front wheels?|nose tips|ruot[ae] anterior|il muso si inclina/i.test(s.motionPrompt) && s.mustNot.length >= 2,
   },
   {
     code: "emotion_words",
     pattern: /\b(sad(ly)?|happy|happily|relieved|relief|scared|frightened|terrified|angry|angrily|nervous(ly)?|anxious(ly)?|surprised|shocked|panicked|gasps?|sighs?|sobs?)\b|sollievo|sollevat|spaventat|terrorizzat|felice|triste|arrabbiat|sospir/i,
     severity: "warning",
-    message: "Emozioni scritte come aggettivi o respiri: il modello recita la smorfia, non la persona (volti finti o sovra-recitati).",
-    suggestion: "Descrivi cosa fanno occhi, mani e peso del corpo, e metti il compito d'attore nel campo acting (obiettivo e tattica, lo sguardo come azione).",
+    message: "Emotions written as adjectives or breaths: the model performs the grimace, not the person (fake or over-acted faces).",
+    suggestion: "Describe what the eyes, hands and body weight do, and put the acting task in the acting field (goal and tactic, the gaze as an action).",
     unless: (s) => s.acting.trim().length > 0,
   },
   {
     code: "zoom",
     pattern: /\bzoom/i,
     severity: "warning",
-    message: "Zoom: i modelli lo rendono come un ingrandimento digitale innaturale.",
-    suggestion: "Scrivi un movimento fisico di camera: push-in, pull-out, dolly, a velocità e distanza dichiarate.",
+    message: "Zoom: models render it as an unnatural digital enlargement.",
+    suggestion: "Write a physical camera movement: push-in, pull-out, dolly, at a stated speed and distance.",
   },
   {
     code: "equipment_word",
     pattern: /\b(drone|fpv|gimbal|steadicam|cameraman|camera operator)\b/i,
     severity: "warning",
-    message: "Nominare l'attrezzatura la fa comparire nell'inquadratura (es. un drone in cielo).",
-    suggestion: "Descrivi il percorso della camera, non lo strumento (es. 'high aerial view gliding forward over the road').",
+    message: "Naming the equipment makes it appear in the shot (e.g. a drone in the sky).",
+    suggestion: "Describe the path of the camera, not the instrument (e.g. 'high aerial view gliding forward over the road').",
   },
   {
     code: "eyeline_camera",
     pattern: /\b(looks?|staring|stares|glances?) (at|into) (the )?(camera|lens)\b|guarda in camera/i,
     severity: "info",
-    message: "Sguardo in camera: rompe la quarta parete.",
-    suggestion: "Solo se voluto (es. una chiusura rivolta allo spettatore); altrimenti lo sguardo passa a lato dell'obiettivo verso chi guarda.",
+    message: "Looking into the camera: breaks the fourth wall.",
+    suggestion: "Only if intended (e.g. a closing shot addressed to the viewer); otherwise the gaze passes beside the lens towards whoever is looking.",
   },
   {
     code: "text_in_frame",
     pattern: /\b(text|caption|lettering|signage|headline|written)\b|scritta|testo in/i,
     severity: "info",
-    message: "Testo nell'inquadratura: i modelli video lo deformano.",
-    suggestion: "Aggiungi il testo in montaggio, non nella generazione.",
+    message: "Text in the frame: video models distort it.",
+    suggestion: "Add the text in editing, not in the generation.",
   },
 ];
 
-/** Durata minima e massima accettate dal modello della clip (se dichiarate). */
+/** Minimum and maximum duration accepted by the clip model (if declared). */
 export interface ClipModelLimits {
   id: string;
   minS?: number;
@@ -304,14 +304,14 @@ const words = (t: string) =>
     .filter((w) => w.length > 3);
 
 /**
- * Revisione di regia della scaletta: cosa manca, cosa rischia di venire male, cosa non torna tra
- * una scena e l'altra. Gli errori vanno corretti prima di generare; gli avvisi vanno valutati.
+ * Direction review of the shot list: what is missing, what risks coming out badly, what does not
+ * add up between one scene and the next. Errors must be fixed before generating; warnings should be weighed.
  */
 export function reviewStoryboard(
   project: Pick<Project, "geography"> & { aspectRatio?: string },
   scenes: Scene[],
   clipModelFor: (scene: Scene) => ClipModelLimits | null = () => null,
-  /** Quanti personaggi (element di tipo character) cita la scena. */
+  /** How many characters (elements of kind character) the scene mentions. */
   castCount: (scene: Scene) => number = () => 0,
 ): { issues: DirectionIssue[]; states: (ShotState & { scene: number; title: string })[] } {
   const issues: DirectionIssue[] = [];
@@ -322,9 +322,9 @@ export function reviewStoryboard(
       scene: null,
       severity: "warning",
       code: "missing_geography",
-      message: "Manca la geografia della location.",
+      message: "The location geography is missing.",
       suggestion:
-        "Scrivila con update_project: lato di guida, numero di corsie, senso di marcia, pendenza, curve, dove si ferma chi, punti di riferimento. Entra in ogni prompt e nei controlli.",
+        "Write it with update_project: driving side, number of lanes, direction of travel, slope, bends, where things stop, landmarks. It goes into every prompt and every check.",
     });
   }
 
@@ -338,23 +338,23 @@ export function reviewStoryboard(
         scene: n,
         severity: "warning",
         code: "missing_start_end",
-        message: `Manca ${!scene.actionStart.trim() ? "lo stato iniziale" : "lo stato finale"} dell'inquadratura: il modello decide da solo come inizia o finisce l'azione.`,
-        suggestion: "Compila actionStart e actionEnd: chi c'è, dove, in che posizione, cosa ha in mano.",
+        message: `The ${!scene.actionStart.trim() ? "starting" : "final"} state of the shot is missing: the model decides by itself how the action begins or ends.`,
+        suggestion: "Fill in actionStart and actionEnd: who is there, where, in what position, what they hold.",
       });
     }
     if (!scene.camera.trim()) {
-      issues.push({ scene: n, severity: "warning", code: "missing_camera", message: "Manca la regia (inquadratura, lente, posizione e movimento di camera)." });
+      issues.push({ scene: n, severity: "warning", code: "missing_camera", message: "The direction is missing (framing, lens, camera position and movement)." });
     }
     if (scene.shotType === "other") {
-      issues.push({ scene: n, severity: "info", code: "missing_shot_type", message: "Tipo di inquadratura non indicato: niente modello consigliato per questa scena." });
+      issues.push({ scene: n, severity: "info", code: "missing_shot_type", message: "Shot type not given: no recommended model for this scene." });
     }
     if ((scene.shotType === "vehicle" || scene.shotType === "action") && scene.mustNot.length === 0) {
       issues.push({
         scene: n,
         severity: "warning",
         code: "missing_must_not",
-        message: "Inquadratura d'azione senza divieti.",
-        suggestion: "Elenca in mustNot gli errori tipici da evitare (portiere che si chiudono da sole, oggetti che compaiono, auto che parte a motore...).",
+        message: "Action shot without prohibitions.",
+        suggestion: "List in mustNot the typical mistakes to avoid (doors that close by themselves, objects that appear, a car that starts on its own...).",
       });
     }
 
@@ -370,8 +370,8 @@ export function reviewStoryboard(
         scene: n,
         severity: "warning",
         code: "vertical_sideways_move",
-        message: "Movimento laterale in 9:16: nel formato verticale le panoramiche e le carrellate di lato tagliano i soggetti e confondono lo spazio.",
-        suggestion: "Lavora in profondità: la camera precede o segue il soggetto, push-in, pull-out, salite o discese; soggetti e azione al centro.",
+        message: "Sideways movement in 9:16: in vertical format, pans and lateral tracking shots cut off subjects and confuse the space.",
+        suggestion: "Work in depth: the camera leads or follows the subject, push-in, pull-out, rises or descents; subjects and action in the centre.",
       });
     }
     if (castCount(scene) >= 2 && !scene.blocking?.start.length) {
@@ -379,8 +379,8 @@ export function reviewStoryboard(
         scene: n,
         severity: "warning",
         code: "missing_blocking",
-        message: "Due o più personaggi senza blocking: il modello sceglie da solo lati, distanze e chi guarda chi.",
-        suggestion: "Compila blocking con lato di schermo, profondità, postura e cosa tiene ciascuno, all'inizio e alla fine.",
+        message: "Two or more characters without blocking: the model picks sides, distances and who looks at whom by itself.",
+        suggestion: "Fill in blocking with screen side, depth, posture and what each one holds, at the start and at the end.",
       });
     }
     const contact = /\b(grab|grabs|catch|catches|snatch|snatches|hit|hits|throw|throws|lift|lifts|fall|falls|push|pushes|pulls? out|picks? up)\b|afferra|prende al volo|lancia|solleva|cade|spinge/i;
@@ -389,8 +389,8 @@ export function reviewStoryboard(
         scene: n,
         severity: "warning",
         code: "late_contact",
-        message: "Un contatto (presa, lancio, caduta) avviene solo nell'ultimo frame: i modelli lo rendono male o non lo completano.",
-        suggestion: "Mettilo a metà clip con prima, contatto e dopo; dì quale mano fa cosa e dove sono i piedi. L'ultimo frame mostra il dopo.",
+        message: "A contact (grab, throw, fall) happens only in the last frame: models render it badly or do not complete it.",
+        suggestion: "Put it in the middle of the clip with before, contact and after; say which hand does what and where the feet are. The last frame shows the after.",
       });
     }
     const stillWords = /\b(static|still|motionless|holds? still|frozen)\b|immobil|ferm[oa] immagine/i;
@@ -400,8 +400,8 @@ export function reviewStoryboard(
         scene: n,
         severity: "info",
         code: "frozen_shot",
-        message: "Inquadratura ferma: sembra un fermo immagine.",
-        suggestion: "Dai a occhi e mani qualcosa da fare, oppure un lento push-in della camera.",
+        message: "Static shot: it looks like a freeze frame.",
+        suggestion: "Give the eyes and hands something to do, or add a slow push-in of the camera.",
       });
     }
     if ((scene.shotType === "product" || scene.shotType === "packshot") && /\b(water|drip|drops?|splash|pour|mist|steam|rain|liquid|condensation)\b|acqua|gocc|vapore|nebbia|pioggia/i.test(text)) {
@@ -409,8 +409,8 @@ export function reviewStoryboard(
         scene: n,
         severity: "warning",
         code: "liquid_on_product",
-        message: "Liquidi o vapore vicino al prodotto: tendono a coprirlo o a sporcarlo.",
-        suggestion: "Tienili lontani o dietro il prodotto e scrivi che il prodotto resta asciutto e identico.",
+        message: "Liquids or steam near the product: they tend to cover or stain it.",
+        suggestion: "Keep them away from or behind the product and write that the product stays dry and identical.",
       });
     }
     if ((scene.shotType === "character" || scene.shotType === "action") && !scene.acting.trim() && /\b(react|reaction|face|expression|looks)\b|reazion|espression|volto|viso/i.test(text)) {
@@ -418,8 +418,8 @@ export function reviewStoryboard(
         scene: n,
         severity: "info",
         code: "missing_acting",
-        message: "Un volto deve recitare ma manca il compito d'attore.",
-        suggestion: "Compila acting: direzione di scena, motivo, obiettivo, ostacolo, tattica con lo sguardo come azione.",
+        message: "A face has to act but the acting task is missing.",
+        suggestion: "Fill in acting: stage direction, motive, goal, obstacle, tactic with the gaze as an action.",
       });
     }
     if (i === 0 && scenes.length > 2 && /\b(walks? (slowly|out)|strolls?|arrives?|calm(ly)?|slowly|gently)\b|lentamente|passeggia|arriva|esce di casa|con calma/i.test(text) && !/\b(rush|runs?|fast|energetic|quick|bursts?)\b|corre|energic|di corsa|veloce/i.test(text)) {
@@ -427,8 +427,8 @@ export function reviewStoryboard(
         scene: n,
         severity: "warning",
         code: "weak_hook",
-        message: "Il video si apre su un arrivo calmo: nei primi secondi si decide se lo spettatore resta.",
-        suggestion: "Apri dentro l'azione più carica o con un movimento energico (un passo deciso, una porta che si apre, un gesto rapido).",
+        message: "The video opens on a calm arrival: the first seconds decide whether the viewer stays.",
+        suggestion: "Open inside the most charged action or with an energetic movement (a decisive step, a door opening, a quick gesture).",
       });
     }
 
@@ -438,8 +438,8 @@ export function reviewStoryboard(
         scene: n,
         severity: "warning",
         code: "too_many_actions",
-        message: "Troppe azioni in sequenza nella stessa clip.",
-        suggestion: "Massimo una o due azioni per clip da 5 s: dividi la scena o taglia sull'azione.",
+        message: "Too many actions in sequence in the same clip.",
+        suggestion: "At most one or two actions per 5 s clip: split the scene or cut on the action.",
       });
     }
 
@@ -448,8 +448,8 @@ export function reviewStoryboard(
         scene: n,
         severity: "warning",
         code: "long_motion",
-        message: `motionPrompt di ${scene.motionPrompt.length} caratteri: un'azione che va descritta così a lungo di solito non entra in una clip.`,
-        suggestion: "Dividi la scena in inquadrature brevi con stacco sull'azione, e lascia nel motionPrompt solo il movimento.",
+        message: `motionPrompt of ${scene.motionPrompt.length} characters: an action that needs this long a description usually does not fit in one clip.`,
+        suggestion: "Split the scene into short shots with a cut on the action, and leave only the movement in motionPrompt.",
       });
     }
     const vehicleMoves = /\b(rolls?|rolling|drives?|driving|slides?|moves? forward)\b/i.test(scene.motionPrompt);
@@ -459,8 +459,8 @@ export function reviewStoryboard(
         scene: n,
         severity: "warning",
         code: "moving_contact",
-        message: "Un veicolo in movimento e una presa di un oggetto nella stessa clip: i modelli video sbagliano quasi sempre una delle due.",
-        suggestion: "Inquadrature separate: il veicolo che parte, la mano che afferra (dettaglio), il veicolo che si allontana.",
+        message: "A moving vehicle and a grab of an object in the same clip: video models almost always get one of the two wrong.",
+        suggestion: "Separate shots: the vehicle starting, the hand grabbing (detail), the vehicle moving away.",
       });
     }
 
@@ -469,8 +469,8 @@ export function reviewStoryboard(
         scene: n,
         severity: "warning",
         code: "grab_without_mention",
-        message: "Qualcuno prende o sposta un oggetto, ma motionPrompt e actionEnd non citano nessun element con @handle.",
-        suggestion: "Cita il prodotto con @handle (es. 'she lifts @borsa'): così la clip esige un ultimo frame o i riferimenti del prodotto e il modello non lo inventa.",
+        message: "Someone takes or moves an object, but motionPrompt and actionEnd mention no element with @handle.",
+        suggestion: "Mention the product with @handle (e.g. 'she lifts @bag'): this way the clip requires an end frame or the product references and the model does not invent it.",
       });
     }
 
@@ -480,7 +480,7 @@ export function reviewStoryboard(
         scene: n,
         severity: "info",
         code: "duration_below_model",
-        message: `Durata ${scene.durationS} s sotto il minimo del modello ${lim.id} (${lim.minS} s): la clip andrà tagliata in montaggio.`,
+        message: `Duration ${scene.durationS} s is below the minimum of model ${lim.id} (${lim.minS} s): the clip will have to be trimmed in editing.`,
       });
     }
     if (scene.durationS > 10) {
@@ -488,12 +488,12 @@ export function reviewStoryboard(
         scene: n,
         severity: "warning",
         code: "long_clip",
-        message: `Clip da ${scene.durationS} s: oltre i 10 s i modelli perdono coerenza.`,
-        suggestion: "Dividi in due inquadrature con un taglio sull'azione.",
+        message: `${scene.durationS} s clip: beyond 10 s models lose coherence.`,
+        suggestion: "Split into two shots with a cut on the action.",
       });
     }
 
-    // Ogni cambio di stato deve essere un'azione descritta, altrimenti nessuno la genera.
+    // Every change of state must be a described action, otherwise nobody generates it.
     const described = new Set(words([scene.motionPrompt, scene.actionEnd].join(" ")));
     for (const c of state.changes) {
       if (c.from === null || scene.transition === "time_jump") continue;
@@ -503,8 +503,8 @@ export function reviewStoryboard(
           scene: n,
           severity: "warning",
           code: "undescribed_change",
-          message: `"${c.key}" passa da "${c.from}" a "${c.to}" ma l'azione non lo descrive.`,
-          suggestion: "Descrivi il cambio in motionPrompt o actionEnd, oppure correggi lo stato.",
+          message: `"${c.key}" changes from "${c.from}" to "${c.to}" but the action does not describe it.`,
+          suggestion: "Describe the change in motionPrompt or actionEnd, or fix the state.",
         });
       }
     }
@@ -516,11 +516,11 @@ export function reviewStoryboard(
           scene: n,
           severity: "info",
           code: "chain_from_previous",
-          message: "Transizione continua: la clip va generata partendo dall'ultimo frame della scena precedente.",
-          suggestion: "Approva prima la clip precedente, poi generate con chainFromPrevious: true.",
+          message: "Continuous transition: the clip must be generated starting from the last frame of the previous scene.",
+          suggestion: "Approve the previous clip first, then generate with chainFromPrevious: true.",
         });
       }
-      // Raccordo di posizione: chi c'era alla fine della scena precedente deve ripartire dallo stesso lato.
+      // Position match: whoever was there at the end of the previous scene must start from the same side.
       if (prev.blocking?.end.length && scene.blocking?.start.length && scene.transition !== "time_jump") {
         for (const before of prev.blocking.end) {
           const after = scene.blocking.start.find((e) => e.who.toLowerCase() === before.who.toLowerCase());
@@ -530,8 +530,8 @@ export function reviewStoryboard(
               scene: n,
               severity: scene.transition === "continuous" ? "error" : "warning",
               code: "blocking_side_jump",
-              message: `${before.who} finisce la scena ${prev.position} a ${SIDE[before.side]} e inizia la scena ${n} a ${SIDE[after.side]}: sembra un salto.`,
-              suggestion: "Tieni lo stesso lato di schermo attraverso il taglio, oppure mostra lo spostamento in una delle due inquadrature.",
+              message: `${before.who} ends scene ${prev.position} on the ${SIDE[before.side]} and starts scene ${n} on the ${SIDE[after.side]}: it looks like a jump.`,
+              suggestion: "Keep the same screen side across the cut, or show the move in one of the two shots.",
             });
           }
           if (before.holds && after.holds && before.holds.toLowerCase() !== after.holds.toLowerCase()) {
@@ -539,8 +539,8 @@ export function reviewStoryboard(
               scene: n,
               severity: "warning",
               code: "blocking_holds_change",
-              message: `${before.who} tiene "${before.holds}" alla fine della scena ${prev.position} e "${after.holds}" all'inizio della ${n}.`,
-              suggestion: "Allinea cosa tiene in mano, o mostra il passaggio.",
+              message: `${before.who} holds "${before.holds}" at the end of scene ${prev.position} and "${after.holds}" at the start of scene ${n}.`,
+              suggestion: "Align what they hold, or show the handover.",
             });
           }
         }
@@ -553,8 +553,8 @@ export function reviewStoryboard(
           scene: n,
           severity: "warning",
           code: "screen_direction_flip",
-          message: "La direzione di schermo si inverte rispetto alla scena precedente (regola dei 180 gradi): sembra che il soggetto torni indietro.",
-          suggestion: "Mantieni la stessa direzione, oppure inserisci un'inquadratura neutra (verso camera o di spalle) tra le due.",
+          message: "The screen direction flips relative to the previous scene (180-degree rule): the subject seems to go back.",
+          suggestion: "Keep the same direction, or insert a neutral shot (toward or away from the camera) between the two.",
         });
       }
     }

@@ -70,8 +70,8 @@ async function setup() {
   return { ...ctx, project, scenes: summary.scenes };
 }
 
-describe("continuità", () => {
-  it("ogni scena eredita lo stato finale della precedente e registra i cambi", () => {
+describe("continuity", () => {
+  it("every scene inherits the final state of the previous one and records the changes", () => {
     const states = shotStates([{ continuity: { door: "open", bag: "seat" } }, { continuity: { door: "closed" } }, { continuity: {} }]);
     expect(states[1]!.start).toEqual({ door: "open", bag: "seat" });
     expect(states[1]!.changes).toEqual([{ key: "door", from: "open", to: "closed" }]);
@@ -80,8 +80,8 @@ describe("continuità", () => {
   });
 });
 
-describe("revisione di regia", () => {
-  it("segnala geografia mancante, camminata all'indietro, portiere non fissate, cambi non descritti e inversione di direzione", () => {
+describe("direction review", () => {
+  it("flags missing geography, backward walking, unfixed doors, undescribed changes and direction flips", () => {
     const scenes = [
       sc({ position: 1, motionPrompt: "she walks backwards to the car door", continuity: { "car.door": "open" }, screenDirection: "left_to_right" }),
       sc({ position: 2, motionPrompt: "the car rolls slowly", continuity: { "car.door": "closed" }, screenDirection: "right_to_left" }),
@@ -96,15 +96,15 @@ describe("revisione di regia", () => {
     expect(codes).not.toContain("1:door_state");
   });
 
-  it("chiede start e fine, regia e divieti nelle inquadrature d'azione", () => {
+  it("asks for start and end, direction and prohibitions in action shots", () => {
     const { issues } = reviewStoryboard({ geography: "x" }, [sc({ actionStart: "", camera: "", shotType: "action", mustNot: [] })]);
     const codes = issues.map((i) => i.code);
     expect(codes).toEqual(expect.arrayContaining(["missing_start_end", "missing_camera", "missing_must_not"]));
   });
 });
 
-describe("blocking, recitazione e nuove regole", () => {
-  it("segnala il salto di lato tra due scene, le emozioni scritte, i movimenti laterali in 9:16, il contatto tardivo e il gancio debole", () => {
+describe("blocking, acting and new rules", () => {
+  it("flags the side jump between two scenes, written emotions, sideways movement in 9:16, late contact and a weak hook", () => {
     const scenes = [
       sc({
         position: 1,
@@ -131,12 +131,12 @@ describe("blocking, recitazione e nuove regole", () => {
     expect(codes).toContain("1:weak_hook:warning");
   });
 
-  it("chiede il blocking quando in scena ci sono due personaggi", () => {
+  it("asks for blocking when a scene has two characters", () => {
     const { issues } = reviewStoryboard({ geography: "g" }, [sc({})], () => null, () => 2);
     expect(issues.map((i) => i.code)).toContain("missing_blocking");
   });
 
-  it("il prompt della clip porta chi è in campo, le posizioni di inizio e fine, il compito d'attore e i divieti fissi", async () => {
+  it("the clip prompt carries who is in frame, the start and end positions, the acting task and the fixed prohibitions", async () => {
     const { studio, provider, scenes } = await setup();
     studio.updateScene(scenes[0]!.id, {
       blocking: {
@@ -155,7 +155,7 @@ describe("blocking, recitazione e nuove regole", () => {
     studio.approve(scenes[0]!.id, "keyframe", done.id);
     await studio.generate(scenes[0]!.id, "clip", { model: "h3-max-i2v-480p", allowUncheckedStart: true });
     const p = provider.submissions.at(-1)!.request.prompt!;
-    // la clip parte dal keyframe: posizioni e geografia sono già nel primo frame, nel prompt solo il movimento
+    // the clip starts from the keyframe: positions and geography are already in the first frame, only the movement is in the prompt
     expect(p).toMatch(/^Start exactly from the given first frame/);
     expect(p).toContain("Only Mila, Nuvi grande appear.");
     expect(p).toContain("Performance: Mila wants Nuvi to trust her");
@@ -164,7 +164,7 @@ describe("blocking, recitazione e nuove regole", () => {
     expect(p.length).toBeLessThanOrEqual(1500);
   });
 
-  it("i giudici controllano il prodotto e il giudice di immagini riceve anche la sua immagine di riferimento", async () => {
+  it("the judges check the product and the image judge also receives its reference image", async () => {
     const { studio, provider, project } = await setup();
     studio.upsertElement({ handle: "borsa", name: "Borsa Chloe", kind: "prop", description: "black leather, leopard trim", images: [{ url: "https://example.com/borsa.png" }] });
     const sb = studio.saveStoryboard(project.id, {
@@ -179,7 +179,7 @@ describe("blocking, recitazione e nuove regole", () => {
     expect(String(sent.prompt)).toContain("image 2 = reference of Borsa Chloe");
   });
 
-  it("la griglia di storyboard è una sola immagine con una vignetta per scena e gli element come riferimento", async () => {
+  it("the storyboard grid is a single image with one panel per scene and the elements as references", async () => {
     const { studio, provider, project } = await setup();
     const [g] = await studio.storyboardGrid(project.id);
     expect(g).toBeTruthy();
@@ -192,8 +192,8 @@ describe("blocking, recitazione e nuove regole", () => {
   });
 });
 
-describe("prompt compilati dalla specifica", () => {
-  it("la clip riceve inizio, fine, cambi ammessi, stato fisso, divieti e geografia", async () => {
+describe("prompts compiled from the specification", () => {
+  it("the clip receives start, end, allowed changes, fixed state, prohibitions and geography", async () => {
     const { studio, provider, scenes } = await setup();
     const [kf] = await studio.generate(scenes[1]!.id, "keyframe");
     const kfPrompt = provider.submissions.at(-1)!.request.prompt!;
@@ -210,7 +210,7 @@ describe("prompt compilati dalla specifica", () => {
     expect(p).not.toContain("Hard rules");
   });
 
-  it("una scena in un altro luogo non riceve geografia né regole fisse del progetto", async () => {
+  it("a scene in another place receives neither geography nor the project's fixed rules", async () => {
     const { studio, provider, scenes, project } = await setup();
     studio.updateProject(project.id, { invariants: ["The car stops in the right-hand lane."] });
     studio.updateScene(scenes[1]!.id, { useGeography: false });
@@ -222,7 +222,7 @@ describe("prompt compilati dalla specifica", () => {
     expect(checks.some((c) => c.includes("right-hand lane"))).toBe(false);
   });
 
-  it("con un prompt troppo lungo toglie prima le sezioni meno importanti", () => {
+  it("with a prompt that is too long, drops the least important sections first", () => {
     const { prompt, dropped } = fitSections(
       [
         { label: "base", text: "A".repeat(50), priority: 0 },
@@ -236,7 +236,7 @@ describe("prompt compilati dalla specifica", () => {
     expect(prompt).toContain("B".repeat(20));
   });
 
-  it("Kling riceve gli element come soggetti e il prompt li cita come @ElementN", async () => {
+  it("Kling receives the elements as subjects and the prompt mentions them as @ElementN", async () => {
     const { studio, provider, scenes } = await setup();
     const [kf] = await studio.generate(scenes[0]!.id, "keyframe");
     const done = (await studio.refresh({ ids: [kf!.id] }))[0]!;
@@ -248,7 +248,7 @@ describe("prompt compilati dalla specifica", () => {
     expect(req.prompt!.length).toBeLessThanOrEqual(2500);
   });
 
-  it("rifiuta il frame finale con un modello che non lo accetta", async () => {
+  it("rejects the end frame with a model that does not accept it", async () => {
     const { studio, scenes } = await setup();
     const [kf] = await studio.generate(scenes[0]!.id, "keyframe");
     const done = (await studio.refresh({ ids: [kf!.id] }))[0]!;
@@ -259,12 +259,12 @@ describe("prompt compilati dalla specifica", () => {
         endAssetId: done.assetId!,
         allowUncheckedStart: true,
       }),
-    ).rejects.toThrowError(/frame finale/);
+    ).rejects.toThrowError(/end frame/);
   });
 });
 
-describe("giudici", () => {
-  it("legge il JSON finale, anche dopo un'analisi in prosa, e boccia con problemi medi o gravi", () => {
+describe("judges", () => {
+  it("reads the final JSON, even after a prose analysis, and fails with medium or high problems", () => {
     const text = 'Analysis...\n```json\n{"verdict":"pass","issues":[{"t_start":0.5,"t_end":1,"category":"physics","severity":"medium","description":"door closes by itself"}]}\n```';
     const r = parseJudgeOutput(text);
     expect(r.structured).toBe(true);
@@ -275,14 +275,14 @@ describe("giudici", () => {
     expect(parseJudgeOutput("nothing useful").verdict).toBe("unknown");
   });
 
-  it("combina i verdetti: basta un fail per bocciare", () => {
+  it("combines the verdicts: one fail is enough to fail", () => {
     expect(combineVerdicts([{ status: "done", verdict: "pass" }, { status: "done", verdict: "fail" }])).toBe("fail");
     expect(combineVerdicts([{ status: "done", verdict: "pass" }, { status: "running", verdict: null }])).toBe("pending");
     expect(combineVerdicts([{ status: "done", verdict: "pass" }, { status: "failed", verdict: null }])).toBe("unknown");
     expect(combineVerdicts([])).toBe("none");
   });
 
-  it("il prompt del giudice viene dalla scaletta e rispetta il limite di lunghezza", () => {
+  it("the judge prompt comes from the shot list and respects the length limit", () => {
     const { prompt } = buildJudgePrompt(
       {
         target: "clip",
@@ -299,11 +299,17 @@ describe("giudici", () => {
     expect(prompt).toContain("No state change is expected");
   });
 
-  it("un keyframe bocciato non si approva senza deroga e blocca la clip", async () => {
+  it("a failed keyframe cannot be approved without a waiver and blocks the clip", async () => {
     const { studio, provider, scenes, project } = await setup();
-    provider.judgeReplies.set("openrouter/router/vision", {
-      output: '```json\n{"verdict":"fail","issues":[{"severity":"high","category":"perspective","description":"kitten looks placed on the hood"}]}\n```',
-      usage: { cost: 0.012 },
+    provider.judgeReplies.set("/v1/chat/completions", {
+      choices: [
+        {
+          message: {
+            content: '```json\n{"verdict":"fail","issues":[{"severity":"high","category":"perspective","description":"kitten looks placed on the hood"}]}\n```',
+          },
+        },
+      ],
+      billing: { billed_cost_usd: "0.012000" },
     });
     const [kf] = await studio.generate(scenes[0]!.id, "keyframe");
     const done = (await studio.refresh({ ids: [kf!.id] }))[0]!;
@@ -311,31 +317,31 @@ describe("giudici", () => {
     expect(report.verdict).toBe("fail");
     expect(report.reviews[0]!.issues[0]!.description).toContain("hood");
     expect(report.costUsd).toBeCloseTo(0.012, 4);
-    // il prompt del giudice contiene l'intento della scena
+    // the judge prompt contains the intent of the scene
     const sent = provider.rawSubmissions.at(-1)!.input;
     expect(String(sent.prompt)).toContain("FIRST FRAME of shot 1");
     expect(sent.image_urls).toHaveLength(1);
 
     expect(() => studio.approve(scenes[0]!.id, "keyframe", done.id)).toThrowError(StudioError);
-    expect(() => studio.approve(scenes[0]!.id, "keyframe", done.id)).toThrowError(/bocciato/);
+    expect(() => studio.approve(scenes[0]!.id, "keyframe", done.id)).toThrowError(/rejected/);
 
-    studio.approve(scenes[0]!.id, "keyframe", done.id, { overrideReason: "Christian accetta il difetto", userApproval: "ok, va bene così" });
+    studio.approve(scenes[0]!.id, "keyframe", done.id, { overrideReason: "The user accepts the defect", userApproval: "ok, that is fine" });
     expect(studio.qaStatus(done.assetId!).verdict).toBe("overridden");
-    // la spesa include il controllo
+    // the spending includes the check
     expect(studio.getProjectSummary(project.id).spentUsd).toBeCloseTo(studio.models.get(studio.models.config.defaults.keyframe).pricing.usd + 0.012, 4);
   });
 
-  it("la clip non parte da un keyframe approvato e poi bocciato", async () => {
+  it("the clip does not start from a keyframe that was approved and then failed", async () => {
     const { studio, provider, scenes } = await setup();
     const [kf] = await studio.generate(scenes[0]!.id, "keyframe");
     const done = (await studio.refresh({ ids: [kf!.id] }))[0]!;
     studio.approve(scenes[0]!.id, "keyframe", done.id);
-    provider.judgeReplies.set("openrouter/router/vision", { output: '{"verdict":"fail","issues":[]}' });
+    provider.judgeReplies.set("/v1/chat/completions", { choices: [{ message: { content: '{"verdict":"fail","issues":[]}' } }] });
     await studio.analyze({ assetId: done.id, waitSeconds: 1 });
-    await expect(studio.generate(scenes[0]!.id, "clip")).rejects.toThrowError(/bocciato/);
+    await expect(studio.generate(scenes[0]!.id, "clip")).rejects.toThrowError(/rejected/);
   });
 
-  it("una clip promossa da entrambi i giudici passa", async () => {
+  it("a clip passed by both judges passes", async () => {
     const { studio, scenes } = await setup();
     const [kf] = await studio.generate(scenes[0]!.id, "keyframe");
     const done = (await studio.refresh({ ids: [kf!.id] }))[0]!;
@@ -351,8 +357,8 @@ describe("giudici", () => {
   });
 });
 
-describe("correzioni", () => {
-  it("se una variante viene rifiutata dopo altre già partite, l'errore elenca quelle in corso", async () => {
+describe("corrections", () => {
+  it("if a variant is rejected after others were already sent, the error lists the ones in progress", async () => {
     const { studio, provider, scenes } = await setup();
     provider.failSubmit(2);
     try {
@@ -365,15 +371,15 @@ describe("correzioni", () => {
     }
   });
 
-  it("toglie un'immagine di riferimento da un element", async () => {
+  it("removes a reference image from an element", async () => {
     const { studio } = await setup();
     const el = studio.getElement("mila");
     const img = el.images[0]!;
     expect(studio.removeElementImage("mila", img.id).images.some((i) => i.id === img.id)).toBe(false);
-    expect(() => studio.removeElementImage("mila", "nope")).toThrowError(/non appartiene/);
+    expect(() => studio.removeElementImage("mila", "nope")).toThrowError(/does not belong/);
   });
 
-  it("revisione della scaletta dal progetto: transizione continua suggerisce la concatenazione", async () => {
+  it("shot-list review from the project: a continuous transition suggests chaining", async () => {
     const { studio, project } = await setup();
     const { issues, states } = studio.reviewStoryboard(project.id);
     expect(issues.map((i) => `${i.scene}:${i.code}`)).toContain("2:chain_from_previous");

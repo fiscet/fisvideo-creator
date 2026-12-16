@@ -2,6 +2,8 @@ import { basename } from "node:path";
 import type { ModelConfig } from "../models.js";
 import type { GenerationRequest, MediaProvider, PollResult, RawPollResult } from "./types.js";
 
+const PASS_REPLY = '{"verdict":"pass","issues":[]}';
+
 export interface MockSubmission {
   model: ModelConfig;
   request: GenerationRequest;
@@ -9,8 +11,8 @@ export interface MockSubmission {
 }
 
 /**
- * Provider finto per test e prove a secco: non fa chiamate di rete e non spende nulla.
- * Ogni richiesta risulta "in corso" per `pollsBeforeDone` interrogazioni, poi completata.
+ * Fake provider for tests and dry runs: makes no network calls and spends nothing.
+ * Every request stays "running" for `pollsBeforeDone` polls, then completes.
  */
 export class MockProvider implements MediaProvider {
   readonly name = "mock";
@@ -19,21 +21,21 @@ export class MockProvider implements MediaProvider {
   private counter = 0;
   private readonly polls = new Map<string, number>();
   private readonly failing = new Set<string>();
-  /** Chiamate generiche (giudici) ricevute. */
+  /** Generic calls (judges) received. */
   readonly rawSubmissions: { endpoint: string; input: Record<string, unknown>; requestId: string }[] = [];
-  /** Risposte dei giudici per endpoint; se manca, il giudice approva. */
+  /** Judge replies per endpoint; if missing, the judge approves. */
   readonly judgeReplies = new Map<string, unknown>();
-  /** Fa fallire l'invio alla richiesta numero n (1 = la prossima). */
+  /** Makes the submission of request number n fail (1 = the next one). */
   private failSubmitAt: number | null = null;
 
   constructor(private readonly pollsBeforeDone = 1) {}
 
-  /** L'invio numero `n` da ora (1 = il prossimo) verrà rifiutato. */
+  /** Submission number `n` from now (1 = the next one) will be rejected. */
   failSubmit(n = 1): void {
     this.failSubmitAt = this.counter + n;
   }
 
-  /** La prossima richiesta fallirà al poll. */
+  /** The next request will fail at poll time. */
   failNext(): void {
     this.failing.add(`mock-${this.counter + 1}`);
   }
@@ -42,7 +44,7 @@ export class MockProvider implements MediaProvider {
     if (this.failSubmitAt !== null && this.counter + 1 === this.failSubmitAt) {
       this.failSubmitAt = null;
       this.counter++;
-      throw new Error("Invio rifiutato dal provider mock");
+      throw new Error("Submission rejected by the mock provider");
     }
     const requestId = `mock-${++this.counter}`;
     this.submissions.push({ model, request, requestId });
@@ -54,7 +56,7 @@ export class MockProvider implements MediaProvider {
     const n = (this.polls.get(requestId) ?? 0) + 1;
     this.polls.set(requestId, n);
     if (n <= this.pollsBeforeDone) return { state: "running" };
-    if (this.failing.has(requestId)) return { state: "failed", error: "Errore simulato dal provider mock" };
+    if (this.failing.has(requestId)) return { state: "failed", error: "Error simulated by the mock provider" };
     const ext = model.kind === "video" ? "mp4" : model.kind === "image" ? "png" : "mp3";
     return { state: "done", outputUrl: `mock://${model.id}/${requestId}.${ext}` };
   }
@@ -70,7 +72,7 @@ export class MockProvider implements MediaProvider {
     const n = (this.polls.get(requestId) ?? 0) + 1;
     this.polls.set(requestId, n);
     if (n <= this.pollsBeforeDone) return { state: "running" };
-    return { state: "done", data: this.judgeReplies.get(endpoint) ?? { output: '{"verdict":"pass","issues":[]}' } };
+    return { state: "done", data: this.judgeReplies.get(endpoint) ?? { output: PASS_REPLY, choices: [{ message: { content: PASS_REPLY } }] } };
   }
 
   async upload(filePath: string): Promise<string> {

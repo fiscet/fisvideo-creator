@@ -6,9 +6,9 @@ import { promisify } from "node:util";
 import { StudioError } from "./errors.js";
 
 /**
- * Fotogrammi dai video con ffmpeg: foglio provini per i controlli, primo e ultimo frame per
- * concatenare le clip e controllare i tagli. ffmpeg si cerca in FFMPEG_PATH, nelle cartelle
- * di Homebrew e nel PATH.
+ * Frames from videos with ffmpeg: a contact sheet for the checks, first and last frame to
+ * chain clips and check the cuts. ffmpeg is looked up in FFMPEG_PATH, in the Homebrew
+ * folders and in the PATH.
  */
 
 const run = promisify(execFile);
@@ -16,7 +16,7 @@ const run = promisify(execFile);
 const CANDIDATES = ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/usr/bin/ffmpeg"];
 
 let cached: string | null | undefined;
-/** Perché l'ultimo ffmpeg trovato non funziona (es. libreria mancante dopo un aggiornamento di Homebrew). */
+/** Why the last ffmpeg found does not work (e.g. a missing library after a Homebrew update). */
 let brokenReason: string | null = null;
 
 async function works(bin: string): Promise<boolean> {
@@ -26,7 +26,7 @@ async function works(bin: string): Promise<boolean> {
   } catch (e) {
     const msg = (e as Error).message;
     const lib = msg.match(/Library not loaded: (\S+)/)?.[1];
-    brokenReason = `${bin} non parte${lib ? ` (manca ${lib})` : ""}`;
+    brokenReason = `${bin} does not start${lib ? ` (missing ${lib})` : ""}`;
     return false;
   }
 }
@@ -47,8 +47,8 @@ export async function requireFfmpeg(): Promise<string> {
     throw new StudioError(
       "invalid_input",
       brokenReason
-        ? `ffmpeg è installato ma non funziona: ${brokenReason}. Su Mac si sistema con: brew reinstall ffmpeg (poi riavvia Claude Desktop).`
-        : "ffmpeg non trovato. Installalo (su Mac: brew install ffmpeg) oppure indica il percorso in FFMPEG_PATH nel file .env, poi riavvia Claude Desktop.",
+        ? `ffmpeg is installed but does not work: ${brokenReason}. On a Mac, fix it with: brew reinstall ffmpeg (then restart Claude Desktop).`
+        : "ffmpeg not found. Install it (on a Mac: brew install ffmpeg) or set its path in FFMPEG_PATH in the .env file, then restart Claude Desktop.",
     );
   }
   return f;
@@ -70,7 +70,7 @@ export async function videoDuration(ffmpeg: string, video: string): Promise<numb
   }
 }
 
-/** Foglio provini: un fotogramma ogni 1/fps secondi, in una griglia da `cols` colonne. */
+/** Contact sheet: one frame every 1/fps seconds, in a grid of `cols` columns. */
 export async function contactSheet(
   ffmpeg: string,
   video: string,
@@ -89,13 +89,13 @@ export async function contactSheet(
   try {
     await run(ffmpeg, ["-v", "error", "-y", "-i", video, "-vf", `${base},${label},tile=${cols}x${rows}`, "-frames:v", "1", out]);
   } catch {
-    // drawtext richiede ffmpeg con freetype: senza, il foglio esce senza i tempi.
+    // drawtext needs an ffmpeg built with freetype: without it, the sheet comes out without timestamps.
     await run(ffmpeg, ["-v", "error", "-y", "-i", video, "-vf", `${base},tile=${cols}x${rows}`, "-frames:v", "1", out]);
   }
   return { path: out, frames, fps };
 }
 
-/** Estrae un fotogramma: "first", "last" o un istante in secondi. */
+/** Extracts a frame: "first", "last" or an instant in seconds. */
 export async function extractFrame(ffmpeg: string, video: string, out: string, at: "first" | "last" | number): Promise<string> {
   await mkdir(dirname(out), { recursive: true });
   const args =
@@ -103,11 +103,11 @@ export async function extractFrame(ffmpeg: string, video: string, out: string, a
       ? ["-v", "error", "-y", "-sseof", "-0.1", "-i", video, "-frames:v", "1", "-update", "1", out]
       : ["-v", "error", "-y", "-ss", String(at === "first" ? 0 : at), "-i", video, "-frames:v", "1", "-update", "1", out];
   await run(ffmpeg, args);
-  if (!existsSync(out)) throw new StudioError("provider_error", `ffmpeg non ha prodotto il fotogramma (${at}) da ${video}.`);
+  if (!existsSync(out)) throw new StudioError("provider_error", `ffmpeg did not produce the frame (${at}) from ${video}.`);
   return out;
 }
 
-/** Due immagini affiancate, alla stessa altezza (per vedere un taglio). */
+/** Two images side by side, at the same height (to see a cut). */
 export async function sideBySide(ffmpeg: string, a: string, b: string, out: string, height = 640): Promise<string> {
   await mkdir(dirname(out), { recursive: true });
   await run(ffmpeg, [

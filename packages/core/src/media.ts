@@ -1,5 +1,6 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, extname } from "node:path";
+import { fileURLToPath } from "node:url";
 import { StudioError } from "./errors.js";
 
 export interface FetchedFile {
@@ -7,13 +8,14 @@ export interface FetchedFile {
   contentType?: string;
 }
 
-/** Scarica un file. Iniettabile nei test; gli URL `mock://` restituiscono un segnaposto. */
+/** Downloads a file. Injectable in tests; `mock://` URLs return a placeholder. */
 export type FileFetcher = (url: string) => Promise<FetchedFile>;
 
 export const defaultFetchFile: FileFetcher = async (url) => {
   if (url.startsWith("mock://")) return { data: new TextEncoder().encode("mock media") };
+  if (url.startsWith("file://")) return { data: new Uint8Array(await readFile(fileURLToPath(url))) };
   const res = await fetch(url);
-  if (!res.ok) throw new StudioError("provider_error", `Download non riuscito (HTTP ${res.status}) da ${url}`);
+  if (!res.ok) throw new StudioError("provider_error", `Download failed (HTTP ${res.status}) from ${url}`);
   return {
     data: new Uint8Array(await res.arrayBuffer()),
     contentType: res.headers.get("content-type") ?? undefined,
@@ -46,7 +48,7 @@ export function extFor(url: string, contentType?: string): string {
   try {
     pathname = new URL(url).pathname;
   } catch {
-    /* url non assoluto: usa com'è */
+    /* not an absolute url: use as is */
   }
   const ext = extname(pathname).toLowerCase();
   return ext && ext.length <= 5 ? ext : ".bin";
@@ -56,7 +58,7 @@ export function mimeFor(path: string): string {
   return BY_EXT[extname(path).toLowerCase()] ?? "application/octet-stream";
 }
 
-/** Scarica `url` in `destWithoutExt` + estensione dedotta. Restituisce il percorso finale. */
+/** Downloads `url` to `destWithoutExt` + the detected extension. Returns the final path. */
 export async function downloadTo(fetchFile: FileFetcher, url: string, destWithoutExt: string): Promise<string> {
   const file = await fetchFile(url);
   const dest = destWithoutExt + extFor(url, file.contentType);

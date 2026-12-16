@@ -4,16 +4,16 @@ import { StudioError } from "./errors.js";
 import type { GenerationKind } from "./domain/types.js";
 
 /**
- * Registro dei modelli: ogni modello è dichiarato in config/models.json con la
- * mappatura tra la richiesta generica (GenerationRequest) e i campi dell'endpoint.
- * Cambiare provider o modello = modificare un file JSON, non il codice.
+ * Model registry: every model is declared in config/models.json with the mapping
+ * between the generic request (GenerationRequest) and the endpoint fields.
+ * Changing provider or model = editing a JSON file, not the code.
  */
 
 const DurationSchema = z.object({
   field: z.string(),
-  /** Alcuni endpoint vogliono la durata come stringa ("5"). */
+  /** Some endpoints want the duration as a string ("5"). */
   asString: z.boolean().default(false),
-  /** Valori ammessi (se l'endpoint accetta solo alcuni valori). */
+  /** Allowed values (if the endpoint accepts only some values). */
   allowed: z.array(z.number()).optional(),
   min: z.number().optional(),
   max: z.number().optional(),
@@ -22,7 +22,7 @@ const DurationSchema = z.object({
 const ModelSchema = z.object({
   id: z.string().min(1),
   label: z.string(),
-  provider: z.enum(["fal", "mock"]),
+  provider: z.enum(["cheaperinference", "fal", "mock"]),
   kind: z.enum(["image", "video", "speech", "sfx", "music"]),
   endpoint: z.string(),
   input: z.object({
@@ -42,8 +42,8 @@ const ModelSchema = z.object({
     voice: z.string().optional(),
     seed: z.string().optional(),
     /**
-     * Soggetti con immagini proprie dentro la clip (es. Kling: elements con frontal_image_url e
-     * reference_image_urls, citati nel prompt come @Element1). Le menzioni @handle vengono riscritte.
+     * Subjects with their own images inside the clip (e.g. Kling: elements with frontal_image_url and
+     * reference_image_urls, mentioned in the prompt as @Element1). The @handle mentions are rewritten.
      */
     elements: z
       .object({
@@ -52,7 +52,7 @@ const ModelSchema = z.object({
         references: z.string(),
         maxElements: z.number().int().positive().default(4),
         maxReferences: z.number().int().positive().default(3),
-        /** Come citare il soggetto n-esimo nel prompt; {n} parte da 1. */
+        /** How to mention the n-th subject in the prompt; {n} starts at 1. */
         mention: z.string().default("@Element{n}"),
       })
       .optional(),
@@ -61,39 +61,39 @@ const ModelSchema = z.object({
   output: z.object({ urlPath: z.string() }),
   maxReferenceImages: z.number().int().positive().optional(),
   /**
-   * Come il prompt cita l'immagine di riferimento n-esima: Seedance vuole "@Image{n}", HappyWan
-   * "Image {n}" (vedi la descrizione del campo prompt sulla pagina del modello).
+   * How the prompt mentions the n-th reference image: Seedance wants "@Image{n}", HappyWan
+   * "Image {n}" (see the description of the prompt field on the model page).
    */
   referenceLabel: z.string().default("@Image{n}"),
-  /** Lunghezza massima del prompt accettata dall'endpoint: oltre, le sezioni meno importanti vengono tolte. */
+  /** Maximum prompt length accepted by the endpoint: beyond it, the least important sections are dropped. */
   maxPromptChars: z.number().int().positive().optional(),
   pricing: z.object({
     unit: z.enum(["image", "second", "char", "call"]),
     usd: z.number().nonnegative(),
-    /** false = prezzo e campi da confermare sulla pagina del modello (vedi `npm run verify-models`). */
+    /** false = price and fields to confirm on the model page (see `npm run verify-models`). */
     verified: z.boolean(),
     note: z.string().optional(),
   }),
 });
 
-/** Modello che giudica un'immagine o un video e risponde con un testo (meglio se con un JSON finale). */
+/** Model that judges an image or a video and answers with text (ideally ending with a JSON). */
 const JudgeSchema = z.object({
   id: z.string().min(1),
   label: z.string(),
-  provider: z.enum(["fal", "mock"]),
+  provider: z.enum(["cheaperinference", "fal", "mock"]),
   media: z.enum(["image", "video"]),
   endpoint: z.string(),
   input: z.object({
     media: z.string(),
     mediaMode: z.enum(["array", "single"]),
     prompt: z.string(),
-    /** Campo del prompt di sistema; se manca, il prompt di sistema va in testa al prompt. */
+    /** System prompt field; if missing, the system prompt goes at the top of the prompt. */
     system: z.string().optional(),
     fixed: z.record(z.string(), z.unknown()).default({}),
   }),
   output: z.object({
     textPath: z.string(),
-    /** Percorso del costo effettivo nella risposta, se l'endpoint lo restituisce. */
+    /** Path of the actual cost in the response, if the endpoint returns it. */
     costPath: z.string().optional(),
   }),
   maxPromptChars: z.number().int().positive().optional(),
@@ -116,13 +116,13 @@ const ConfigSchema = z.object({
     sfx: z.string(),
     voice: z.string(),
   }),
-  /** Modello per tipo di inquadratura (shotType), per fase: vince sul default, perde sul modello indicato a mano. */
+  /** Model per shot type (shotType), per stage: wins over the default, loses to a model given by hand. */
   routing: z
     .object({ keyframe: ShotRouting.optional(), clip: ShotRouting.optional(), clipFinal: ShotRouting.optional() })
     .default({}),
   models: z.array(ModelSchema).min(1),
   judges: z.array(JudgeSchema).default([]),
-  /** Giudici usati di default per ciascun controllo. */
+  /** Judges used by default for each check. */
   qa: z
     .object({
       keyframe: z.array(z.string()).default([]),
@@ -142,25 +142,25 @@ export class ModelRegistry {
 
   constructor(public readonly config: ModelsConfig) {
     for (const m of config.models) {
-      if (this.byId.has(m.id)) throw new StudioError("invalid_input", `Modello duplicato nel registro: ${m.id}`);
+      if (this.byId.has(m.id)) throw new StudioError("invalid_input", `Duplicate model in the registry: ${m.id}`);
       this.byId.set(m.id, m);
     }
     for (const [slot, id] of Object.entries(config.defaults)) {
       if (slot === "voice") continue;
-      if (!this.byId.has(id)) throw new StudioError("invalid_input", `Il default "${slot}" punta a un modello inesistente: ${id}`);
+      if (!this.byId.has(id)) throw new StudioError("invalid_input", `The default "${slot}" points to a model that does not exist: ${id}`);
     }
     for (const [stage, table] of Object.entries(config.routing)) {
       for (const [shot, id] of Object.entries(table ?? {})) {
-        if (!this.byId.has(id)) throw new StudioError("invalid_input", `routing.${stage}.${shot} punta a un modello inesistente: ${id}`);
+        if (!this.byId.has(id)) throw new StudioError("invalid_input", `routing.${stage}.${shot} points to a model that does not exist: ${id}`);
       }
     }
     for (const j of config.judges) {
-      if (this.judgesById.has(j.id)) throw new StudioError("invalid_input", `Giudice duplicato nel registro: ${j.id}`);
+      if (this.judgesById.has(j.id)) throw new StudioError("invalid_input", `Duplicate judge in the registry: ${j.id}`);
       this.judgesById.set(j.id, j);
     }
     for (const [target, ids] of Object.entries(config.qa)) {
       for (const id of ids) {
-        if (!this.judgesById.has(id)) throw new StudioError("invalid_input", `qa.${target} punta a un giudice inesistente: ${id}`);
+        if (!this.judgesById.has(id)) throw new StudioError("invalid_input", `qa.${target} points to a judge that does not exist: ${id}`);
       }
     }
   }
@@ -168,7 +168,7 @@ export class ModelRegistry {
   judge(id: string): JudgeConfig {
     const j = this.judgesById.get(id);
     if (!j) {
-      throw new StudioError("model_error", `Giudice sconosciuto: "${id}". Disponibili: ${[...this.judgesById.keys()].join(", ") || "(nessuno)"}`);
+      throw new StudioError("model_error", `Unknown judge: "${id}". Available: ${[...this.judgesById.keys()].join(", ") || "(none)"}`);
     }
     return j;
   }
@@ -182,11 +182,11 @@ export class ModelRegistry {
     try {
       raw = JSON.parse(readFileSync(path, "utf8"));
     } catch (e) {
-      throw new StudioError("invalid_input", `Impossibile leggere ${path}: ${(e as Error).message}`);
+      throw new StudioError("invalid_input", `Cannot read ${path}: ${(e as Error).message}`);
     }
     const parsed = ConfigSchema.safeParse(raw);
     if (!parsed.success) {
-      throw new StudioError("invalid_input", `config/models.json non valido: ${z.prettifyError(parsed.error)}`);
+      throw new StudioError("invalid_input", `config/models.json is not valid: ${z.prettifyError(parsed.error)}`);
     }
     return new ModelRegistry(parsed.data);
   }
@@ -194,7 +194,7 @@ export class ModelRegistry {
   get(id: string): ModelConfig {
     const m = this.byId.get(id);
     if (!m) {
-      throw new StudioError("model_error", `Modello sconosciuto: "${id}". Disponibili: ${[...this.byId.keys()].join(", ")}`);
+      throw new StudioError("model_error", `Unknown model: "${id}". Available: ${[...this.byId.keys()].join(", ")}`);
     }
     return m;
   }
@@ -205,7 +205,7 @@ export class ModelRegistry {
   }
 }
 
-/** Legge un valore annidato con percorso tipo "images.0.url". */
+/** Reads a nested value with a path like "images.0.url". */
 export function getPath(obj: unknown, path: string): unknown {
   let cur: unknown = obj;
   for (const part of path.split(".")) {

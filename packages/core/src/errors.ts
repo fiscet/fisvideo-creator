@@ -6,22 +6,22 @@ export type StudioErrorCode =
   | "missing_api_key"
   | "model_error"
   | "provider_error"
-  /** Il controllo di qualità ha bocciato l'asset: serve rigenerare o una deroga motivata. */
+  /** The quality check rejected the asset: regenerate it or get a justified waiver. */
   | "qa_failed"
-  /** L'asset non ha ancora un controllo QA passato. */
+  /** The asset has no passing QA check yet. */
   | "qa_required"
-  /** Un prodotto cambia stato nella clip ma il modello lo vede solo nel primo frame. */
+  /** A product changes state in the clip but the model only sees it in the first frame. */
   | "reference_required"
-  /** Alcune varianti sono partite, poi il provider ha rifiutato le altre. */
+  /** Some variants were sent, then the provider rejected the others. */
   | "partial_submit"
-  /** Deroghe, aumenti di budget e superamenti di spesa li decide solo l'utente (parole testuali in userApproval). */
+  /** Waivers, budget increases and overspending are decided only by the user (their exact words go in userApproval). */
   | "user_approval_required"
-  /** Prima clip con un modello nel progetto: una sola prova alla volta, finché l'utente non ne approva una. */
+  /** First clip with a model in the project: one test at a time, until the user approves one. */
   | "pilot_required"
-  /** La scena ha raggiunto il suo tetto di spesa: ripensa l'inquadratura invece di rigenerarla. */
+  /** The scene reached its spending cap: rethink the shot instead of regenerating it. */
   | "scene_budget_exceeded";
 
-/** Errore "atteso": il messaggio è pensato per essere letto da una persona o da un assistente. */
+/** "Expected" error: the message is meant to be read by a person or an assistant. */
 export class StudioError extends Error {
   constructor(
     public readonly code: StudioErrorCode,

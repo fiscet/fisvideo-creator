@@ -28,14 +28,14 @@ import type {
 const now = () => new Date().toISOString();
 
 export interface ElementInput {
-  /** Progetto proprietario; null o assente = libreria. */
+  /** Owning project; null or absent = library. */
   projectId?: string | null;
   handle: string;
   name: string;
   kind: ElementKind;
   description: string;
   voiceId?: string | null;
-  /** Se omesso in un aggiornamento, restano quelle già salvate. */
+  /** If omitted in an update, the ones already saved are kept. */
   rules?: string[];
   images?: { url?: string | null; localPath?: string | null; role?: ElementImage["role"] }[];
 }
@@ -73,7 +73,7 @@ export interface AssetFilter {
   kind?: AssetKind;
   source?: AssetSource;
   tag?: string;
-  /** Testo cercato in nome, descrizione e tag. */
+  /** Text searched in name, description and tags. */
   query?: string;
   ids?: string[];
 }
@@ -274,11 +274,11 @@ export class Repository {
     ) as ElementRow | undefined;
   }
 
-  /** Copia un element (con le sue immagini) in un progetto. Restituisce la copia. */
+  /** Copies an element (with its images) into a project. Returns the copy. */
   copyElement(elementId: string, toProjectId: string): Element {
     const src = this.db.prepare("SELECT * FROM elements WHERE id = ?").get(elementId) as ElementRow | undefined;
-    if (!src) throw new Error(`Element non trovato: ${elementId}`);
-    if (this.elementRow(src.handle, toProjectId)) throw new Error(`@${src.handle} esiste già nel progetto.`);
+    if (!src) throw new Error(`Element not found: ${elementId}`);
+    if (this.elementRow(src.handle, toProjectId)) throw new Error(`@${src.handle} already exists in the project.`);
     const id = randomUUID();
     const ts = now();
     this.db.transaction(() => {
@@ -320,13 +320,13 @@ export class Repository {
         }
       });
       for (const c of current) {
-        // Le immagini nate da un asset non fanno parte del seed: un nuovo import non le cancella.
+        // Images that came from an asset are not part of the seed: a new import does not delete them.
         if (!keepIds.has(c.id) && !c.asset_id) this.db.prepare("DELETE FROM element_images WHERE id = ?").run(c.id);
       }
     })();
   }
 
-  /** Element di un progetto (projectId) o della libreria (null). */
+  /** Element of a project (projectId) or of the library (null). */
   getElementByHandle(handle: string, projectId: string | null): Element | null {
     const row = this.elementRow(handle, projectId);
     return row ? this.hydrateElement(row) : null;
@@ -337,7 +337,7 @@ export class Repository {
     return row ? this.hydrateElement(row) : null;
   }
 
-  /** Element dell'immagine indicata. */
+  /** Element of the given image. */
   getElementByImage(imageId: string): Element | null {
     const row = this.db
       .prepare("SELECT e.* FROM elements e JOIN element_images i ON i.element_id = e.id WHERE i.id = ?")
@@ -346,7 +346,7 @@ export class Repository {
   }
 
   /**
-   * projectId: stringa = element di quel progetto; null = libreria; undefined = tutti.
+   * projectId: string = elements of that project; null = library; undefined = all.
    */
   listElements(filter: { projectId?: string | null; kind?: ElementKind } = {}): Element[] {
     const where: string[] = [];
@@ -366,7 +366,7 @@ export class Repository {
     return rows.map((r) => this.hydrateElement(r));
   }
 
-  /** Quante righe di element_images usano questo file (per non cancellare file condivisi). */
+  /** How many element_images rows use this file (to avoid deleting shared files). */
   countImagesWithPath(localPath: string): number {
     return (this.db.prepare("SELECT COUNT(*) AS n FROM element_images WHERE local_path = ?").get(localPath) as { n: number }).n;
   }
@@ -457,7 +457,7 @@ export class Repository {
     patch: Partial<Pick<Project, "name" | "brief" | "aspectRatio" | "styleNote" | "budgetUsd" | "sceneBudgetUsd" | "geography" | "invariants">>,
   ): Project {
     const p = this.getProject(id);
-    if (!p) throw new Error(`Progetto non trovato: ${id}`);
+    if (!p) throw new Error(`Project not found: ${id}`);
     const next = { ...p, ...patch };
     this.db
       .prepare(
@@ -558,7 +558,7 @@ export class Repository {
 
   updateScene(id: string, patch: Partial<SceneInput>): Scene {
     const row = this.db.prepare("SELECT * FROM scenes WHERE id = ?").get(id) as SceneRow | undefined;
-    if (!row) throw new Error(`Scena non trovata: ${id}`);
+    if (!row) throw new Error(`Scene not found: ${id}`);
     this.db
       .prepare(
         `UPDATE scenes SET title=?, duration_s=?, visual_prompt=?, motion_prompt=?, camera=?, voiceover=?, sfx=?,
@@ -593,7 +593,7 @@ export class Repository {
     this.db.prepare(`UPDATE scenes SET ${col} = ? WHERE id = ?`).run(assetId, sceneId);
   }
 
-  /** Toglie un asset da ogni approvazione di scena (prima di eliminarlo). */
+  /** Removes an asset from every scene approval (before deleting it). */
   clearApprovals(assetId: string): void {
     for (const col of Object.values(APPROVAL_COLUMN)) {
       this.db.prepare(`UPDATE scenes SET ${col} = NULL WHERE ${col} = ?`).run(assetId);
@@ -684,7 +684,7 @@ export class Repository {
     },
   ): Generation {
     const g = this.getGeneration(id);
-    if (!g) throw new Error(`Generazione non trovata: ${id}`);
+    if (!g) throw new Error(`Generation not found: ${id}`);
     const next = { ...g, ...patch };
     this.db
       .prepare(
@@ -716,8 +716,7 @@ export class Repository {
     return (this.db.prepare(sql).all(...args) as GenerationRow[]).map((r) => this.mapGeneration(r));
   }
 
-  /** Spesa del progetto: generazioni in corso (stima) e riuscite. Le fallite non contano. */
-  /** Spesa del progetto: generazioni riuscite o in corso più i controlli di qualità. */
+  /** Project spending: successful or running generations plus the quality checks. Failed ones do not count. */
   spentUsd(projectId: string): number {
     const row = this.db
       .prepare(
@@ -729,7 +728,7 @@ export class Repository {
     return Math.round(row.total * 10000) / 10000;
   }
 
-  /** Spesa di una scena: generazioni riuscite o in corso e controlli di qualità. */
+  /** Spending of a scene: successful or running generations and quality checks. */
   sceneSpentUsd(sceneId: string): number {
     const row = this.db
       .prepare(
@@ -741,12 +740,12 @@ export class Repository {
     return Math.round(row.total * 10000) / 10000;
   }
 
-  /** Deroghe registrate nel progetto (approvazioni contro il parere dei giudici). */
+  /** Waivers recorded in the project (approvals against the judges' opinion). */
   countOverrides(projectId: string): number {
     return (this.db.prepare("SELECT COUNT(*) AS n FROM reviews WHERE project_id = ? AND judge_id = 'override'").get(projectId) as { n: number }).n;
   }
 
-  // ───────────────────────── Controlli di qualità ─────────────────────────
+  // ───────────────────────── Quality checks ─────────────────────────
 
   insertReview(input: {
     projectId: string;
@@ -803,7 +802,7 @@ export class Repository {
     patch: { status?: Review["status"]; verdict?: Verdict | null; issues?: ReviewIssue[]; raw?: string | null; costUsd?: number; error?: string | null },
   ): Review {
     const r = this.getReview(id);
-    if (!r) throw new Error(`Controllo non trovato: ${id}`);
+    if (!r) throw new Error(`Review not found: ${id}`);
     const status = patch.status ?? r.status;
     this.db
       .prepare("UPDATE reviews SET status=?, verdict=?, issues_json=?, raw=?, cost_usd=?, error=?, finished_at=? WHERE id=?")
@@ -825,7 +824,7 @@ export class Repository {
     return row ? mapReview(row) : null;
   }
 
-  /** Controlli in ordine cronologico inverso (il più recente per primo). */
+  /** Checks in reverse chronological order (the most recent first). */
   listReviews(filter: ReviewFilter = {}): Review[] {
     const where: string[] = [];
     const args: unknown[] = [];
@@ -903,7 +902,7 @@ export class Repository {
     patch: Partial<Pick<Asset, "name" | "description" | "tags" | "mime" | "localPath" | "url" | "hostedUrl" | "parentAssetId">>,
   ): Asset {
     const a = this.getAsset(id);
-    if (!a) throw new Error(`Asset non trovato: ${id}`);
+    if (!a) throw new Error(`Asset not found: ${id}`);
     const next = { ...a, ...patch };
     this.db
       .prepare(
@@ -928,8 +927,8 @@ export class Repository {
     this.db.prepare("DELETE FROM assets WHERE id = ?").run(id);
   }
 
-  /** Aggiunge a un element un'immagine (anche derivata da un asset). */
-  /** Toglie un'immagine di riferimento da un element. */
+  /** Adds an image to an element (also derived from an asset). */
+  /** Removes a reference image from an element. */
   deleteElementImage(imageId: string): boolean {
     return this.db.prepare("DELETE FROM element_images WHERE id = ?").run(imageId).changes > 0;
   }

@@ -80,7 +80,7 @@ export const MIGRATIONS: Migration[] = [
   CREATE INDEX idx_generations_project ON generations(project_id);
   CREATE INDEX idx_generations_scene ON generations(scene_id);
   `,
-  /* 2: asset di progetto */ `
+  /* 2: project assets */ `
   CREATE TABLE assets (
     id TEXT PRIMARY KEY,
     project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -104,7 +104,7 @@ export const MIGRATIONS: Migration[] = [
   ALTER TABLE scenes ADD COLUMN approved_voiceover_id TEXT;
   ALTER TABLE scenes ADD COLUMN approved_sfx_id TEXT;
 
-  -- Le generazioni riuscite diventano asset; le approvazioni passano da id di generazione a id di asset.
+  -- Successful generations become assets; approvals move from generation ids to asset ids.
   INSERT INTO assets (id, project_id, kind, name, description, tags_json, source, generation_id, local_path, url, hosted_url, created_at, updated_at)
   SELECT lower(hex(randomblob(16))), g.project_id,
          CASE g.kind WHEN 'image' THEN 'image' WHEN 'video' THEN 'video' ELSE 'audio' END,
@@ -117,10 +117,10 @@ export const MIGRATIONS: Migration[] = [
   UPDATE scenes SET approved_clip_id = (SELECT a.id FROM assets a WHERE a.generation_id = scenes.approved_clip_id)
     WHERE approved_clip_id IS NOT NULL;
   `,
-  /* 3: cartella leggibile del progetto (assegnata al primo uso se mancante) */ `
+  /* 3: readable project folder (assigned on first use if missing) */ `
   ALTER TABLE projects ADD COLUMN folder TEXT;
   `,
-  /* 4: regia (geografia, specifica di inquadratura, continuità) e controlli di qualità */ `
+  /* 4: direction (geography, shot specification, continuity) and quality checks */ `
   ALTER TABLE projects ADD COLUMN geography TEXT NOT NULL DEFAULT '';
   ALTER TABLE scenes ADD COLUMN shot_type TEXT NOT NULL DEFAULT 'other';
   ALTER TABLE scenes ADD COLUMN action_start TEXT NOT NULL DEFAULT '';
@@ -158,21 +158,21 @@ export const MIGRATIONS: Migration[] = [
   ALTER TABLE scenes ADD COLUMN blocking_json TEXT;
   ALTER TABLE scenes ADD COLUMN acting TEXT NOT NULL DEFAULT '';
   `,
-  /* 6: regole fisse del progetto, verificate in ogni controllo */ `
+  /* 6: fixed project rules, checked in every review */ `
   ALTER TABLE projects ADD COLUMN invariants_json TEXT NOT NULL DEFAULT '[]';
   `,
-  /* 7: regole fisse degli element, valide in ogni progetto */ `
+  /* 7: fixed element rules, valid in every project */ `
   ALTER TABLE elements ADD COLUMN rules_json TEXT NOT NULL DEFAULT '[]';
   `,
-  /* 8: gli element appartengono a un progetto (project_id NULL = libreria da cui copiarli) */ migrateElementsToProjects,
-  /* 9: geografia per scena, tetto di spesa per scena, autorizzazioni dell'utente */ `
+  /* 8: elements belong to a project (project_id NULL = library to copy them from) */ migrateElementsToProjects,
+  /* 9: per-scene geography, per-scene spending cap, user authorizations */ `
   ALTER TABLE scenes ADD COLUMN use_geography INTEGER NOT NULL DEFAULT 1;
   ALTER TABLE projects ADD COLUMN scene_budget_usd REAL;
   `,
-  /* 10: i controlli restano (con il loro costo) anche quando l'asset controllato viene cancellato */ rebuildReviewsKeepCost,
+  /* 10: reviews stay (with their cost) even when the reviewed asset is deleted */ rebuildReviewsKeepCost,
 ];
 
-/** Prima della 10 cancellare un asset cancellava i suoi controlli, e con loro la spesa registrata. */
+/** Before migration 10, deleting an asset deleted its reviews, and the recorded spending with them. */
 function rebuildReviewsKeepCost(db: Db): void {
   db.exec(`
   CREATE TABLE reviews_new (
@@ -208,9 +208,9 @@ function rebuildReviewsKeepCost(db: Db): void {
 const MENTION_RE = /(?<![\w@.])@([a-z0-9]+(?:-[a-z0-9]+)*)/gi;
 
 /**
- * Ricostruisce la tabella elements con project_id e un handle unico per progetto.
- * Ogni element passa al progetto le cui scene lo citano; se lo citano più progetti, ognuno
- * ne riceve una copia (stesse immagini). Quelli mai citati restano in libreria (project_id NULL).
+  * Rebuilds the elements table with project_id and a handle that is unique per project.
+  * Each element goes to the project whose scenes mention it; if several projects mention it, each
+  * gets a copy (same images). Elements never mentioned stay in the library (project_id NULL).
  */
 function migrateElementsToProjects(db: Db): void {
   db.exec(`
@@ -281,7 +281,7 @@ export function migrate(db: Db): void {
   while (current < MIGRATIONS.length) {
     const step = MIGRATIONS[current]!;
     const next = current + 1;
-    // Le migrazioni in codice ricostruiscono tabelle: i vincoli esterni vanno sospesi (fuori dalla transazione).
+    // Code migrations rebuild tables: foreign keys must be suspended (outside the transaction).
     const rebuild = typeof step === "function";
     if (rebuild) db.pragma("foreign_keys = OFF");
     try {
@@ -295,7 +295,7 @@ export function migrate(db: Db): void {
     }
     if (rebuild) {
       const broken = db.pragma("foreign_key_check") as unknown[];
-      if (broken.length) throw new Error(`Migrazione ${next}: ${broken.length} riferimenti non validi dopo la ricostruzione.`);
+      if (broken.length) throw new Error(`Migration ${next}: ${broken.length} invalid references after the rebuild.`);
     }
     current = next;
   }

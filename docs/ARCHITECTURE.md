@@ -1,104 +1,114 @@
-# Architettura
+# Architecture
 
-Obiettivo: un orchestratore personale per video multi-scena, pilotabile da Claude via MCP, con una struttura che permetta di aggiungere un'interfaccia grafica più avanti senza toccare la logica.
+Goal: a personal orchestrator for multi-scene videos, driven from Claude via MCP, with a structure that allows adding a graphical interface later without touching the logic.
 
-## Livelli
+## Layers
 
 ```
-apps/mcp          adattatore MCP (oggi)
-apps/web          interfaccia web (futura, non ancora creata)
+apps/mcp          MCP adapter (today)
+apps/web          web interface (future, not created yet)
       \          /
-       packages/core        logica, dati, provider
+       packages/core        logic, data, providers
 ```
 
-- `packages/core` contiene tutto ciò che conta: dominio, database SQLite, registro dei modelli, provider (fal, mock), compilatore dei prompt, controllo del budget e la classe `Studio`.
-- `Studio` (`packages/core/src/studio.ts`) è l'unico punto di ingresso. Ogni adattatore chiama i suoi metodi e non contiene regole di business.
-- `apps/mcp` traduce i metodi di `Studio` in tool MCP. È sottile di proposito: se un tool diventa complicato, la logica va spostata in `Studio`.
-- `apps/web` (futura): una app Next.js può importare `@fisvideo/core`, chiamare `createStudio()` nelle route o nei server action e ascoltare l'evento `generation` emesso da `Studio` per aggiornare la UI. I metodi restituiscono dati serializzabili, già pronti per essere mostrati.
+- `packages/core` holds everything that matters: domain, SQLite database, model registry, providers (CheaperInference, fal, mock), prompt compiler, budget control and the `Studio` class.
+- `Studio` (`packages/core/src/studio.ts`) is the only entry point. Every adapter calls its methods and contains no business rules.
+- `apps/mcp` translates the `Studio` methods into MCP tools. It is thin on purpose: if a tool becomes complicated, the logic should move into `Studio`.
+- `apps/web` (future): a Next.js app can import `@fisvideo/core`, call `createStudio()` in routes or server actions and listen to the `generation` event emitted by `Studio` to update the UI. The methods return serializable data, ready to be displayed.
 
-## Asset
+## Assets
 
-Un asset è un file del progetto: immagine, audio o video, con nome, descrizione e tag.
+An asset is a project file: image, audio or video, with name, description and tags.
 
-- **Caricati**: `import_asset` copia un file del computer (o scarica un URL) in `data/media/<progetto>/assets/`.
-- **Generati**: quando una generazione riesce, `Studio` crea l'asset (nome automatico tipo "S2 keyframe 3", tag con la fase) e lo collega alla generazione, che conserva prompt, modello e costo. `parentAssetId` indica da quale asset deriva (il keyframe di una clip, il primo riferimento di un keyframe).
-- **Uso**: una scena sceglie i suoi asset con `approve` (keyframe e clip, ma anche voiceover ed effetti); un keyframe può usare altri asset come riferimento (`referenceAssetIds`); una clip può partire da un asset a scelta (`startAssetId`); un'immagine può diventare riferimento di un element (`add_asset_to_element`, il file viene copiato).
-- **Eliminazione**: `delete_asset` toglie l'asset e le approvazioni. Il file caricato viene cancellato, quello generato resta perché appartiene alla generazione.
+- **Uploaded**: `import_asset` copies a file from the computer (or downloads a URL) into `data/projects/<project>/images|audio|video/`.
+- **Generated**: when a generation succeeds, `Studio` creates the asset (automatic name like "S2 keyframe 3", tag with the stage) and links it to the generation, which keeps prompt, model and cost. `parentAssetId` says which asset it derives from (the keyframe of a clip, the first reference of a keyframe).
+- **Use**: a scene picks its assets with `approve` (keyframe and clip, but also voiceover and effects); a keyframe can use other assets as references (`referenceAssetIds`); a clip can start from any asset (`startAssetId`); an image can become a reference of an element (`add_asset_to_element`, the file is copied).
+- **Deletion**: `delete_asset` removes the asset and the approvals. The uploaded file is deleted, the generated one stays because it belongs to the generation.
 
-Le generazioni restano il registro tecnico (stato, richiesta al provider, costo); gli asset sono ciò che l'utente vede e organizza.
+Generations remain the technical record (status, provider request, cost); assets are what the user sees and organizes.
 
-## Flusso di produzione
+## Production flow
 
-1. **Elements**: personaggi, oggetti e ambienti con descrizione, regole ("Never: ...") e immagini di riferimento. Si citano nei prompt con `@handle`.
-2. **Scaletta**: scene con prompt visivo, movimento, regia, voiceover, sfx. La salva Claude (o chiunque) con `save_storyboard`; gli `@handle` inesistenti vengono rifiutati.
-3. **Keyframe**: il compilatore sostituisce `@handle` con i nomi, aggiunge le schede degli element e allega le immagini di riferimento al modello di image-edit.
-4. **Approvazione**: si sceglie il keyframe migliore (generato o caricato). Qui si controlla la coerenza dei personaggi prima di spendere sui video.
-5. **Clip**: image-to-video a partire dal keyframe approvato. Bozza economica o versione finale.
-6. **Audio**: voiceover ed effetti sonori per scena.
-7. **Montaggio**: non ancora implementato (vedi sotto).
+1. **Elements**: characters, objects and environments with description, rules ("Never: ...") and reference images. They are mentioned in prompts with `@handle`.
+2. **Shot list**: scenes with visual prompt, motion, direction, voiceover, sfx. Claude (or anyone) saves it with `save_storyboard`; `@handle`s that do not exist are rejected.
+3. **Keyframe**: the compiler replaces `@handle` with the names, adds the element sheets and attaches the reference images to the image-edit model.
+4. **Approval**: the best keyframe is picked (generated or uploaded). This is where character consistency is checked before spending on videos.
+5. **Clip**: image-to-video starting from the approved keyframe. Cheap draft or final version.
+6. **Audio**: voiceover and sound effects per scene.
+7. **Editing**: not implemented yet (see below).
 
-## Regia e controlli di qualità
+## Direction and quality checks
 
-L'harness esiste per non spendere soldi in clip sbagliate. Le regole stanno nel codice, non nella memoria di chi lo usa.
+The harness exists so that money is not spent on wrong clips. The rules live in the code, not in the memory of whoever uses it.
 
-- **Geografia della location** (`projects.geography`, tool `update_project`): lato di guida, corsie, senso di marcia, pendenza, curve, punti di riferimento. Entra in ogni prompt e nei controlli.
-- **Regole** (`rules.ts`): regole di casa in `config/rules.json` (valide per ogni video, filtrate per fase, tipo di inquadratura, tipo di element, parole chiave, blocking), regole degli element (`elements.rules_json`) e del progetto (`projects.invariants_json`). `promptRules` mette nei prompt quelle di element e progetto; `checkRules` passa ai giudici tutte quelle applicabili come controlli numerati; `parseJudgeOutput` trasforma ogni `checks[].ok = false` in un problema grave (`invariant`). `review_storyboard` segnala progetto senza regole, element ricorrenti senza regole o con una sola vista.
-- **Specifica di inquadratura** per scena: `shotType`, `actionStart` (primo frame), `actionEnd` (ultimo frame), `continuity` (stato a FINE inquadratura, chiave → valore), `mustNot`, `transition`, `screenDirection`. Lo stato iniziale di una scena è quello finale della precedente (`shotStates` in `direction.ts`).
-- **Prompt compilati** (`keyframeSections`, `clipSections`): il keyframe riceve lo stato iniziale e cosa mostra il primo frame; la clip riceve inizio, fine, i soli cambi ammessi (da → a), cosa resta fermo, i divieti, la geografia e la regia. Se il modello ha un limite di lunghezza (`maxPromptChars`) si tolgono prima le sezioni meno importanti.
-- **Revisione di regia** (`reviewStoryboard`, tool `review_storyboard`, eseguita anche da `save_storyboard`): dati mancanti, azioni che i modelli sbagliano (`RISK_RULES`: camminate all'indietro, soggettive, auto senza conducente, portiere non fissate, prese di oggetti, cadute, testo), cambi di stato non descritti, troppe azioni per clip, inversioni della direzione di schermo, suggerimento di concatenare le transizioni continue.
-- **Blocking in coordinate di schermo** (`blocking`: per ogni personaggio lato dello spettatore, profondità, postura, cosa tiene e verso dove guarda, all'inizio e alla fine): diventa le righe "In frame only" e "Blocking in viewer coordinates" del prompt, viene confrontato sui tagli (salti di lato, oggetti in mano che cambiano) ed è richiesto con due o più personaggi.
-- **Compito d'attore** (`acting`): obiettivo e tattica, lo sguardo come azione (dal metodo della skill higgsfield-acting-director); entra nel prompt della clip e nel controllo.
-- **Divieti fissi** in coda a ogni clip: niente testo né loghi, nessuna persona in più, niente musica, nulla che appare o sparisce senza causa.
-- **Fedeltà del prodotto**: i giudici controllano gli element di tipo prop citati nella scena (nella clip al primo, a metà e all'ultimo frame); il giudice di immagini riceve anche la loro immagine di riferimento.
-- **Storyboard a griglia** (`storyboard_grid`): un'unica immagine con una vignetta per scena, da approvare prima dei keyframe.
-- **Routing per tipo di inquadratura** (`routing` in `config/models.json`): modello indicato a mano > routing per `shotType` > default.
-- **Giudici** (`judges` e `qa` in `config/models.json`, `qa.ts`): modelli di visione che confrontano il risultato con la specifica della scena (mai un intento scritto a mano). Default: `gemini-image` sui keyframe, `video-understanding` + `gemini-video` sulle clip, `gemini-image` sui tagli. Basta un giudice che boccia (o un problema di gravità media o alta) per bocciare. Ogni esito è salvato nella tabella `reviews` e il suo costo conta nella spesa.
-- **Cancelli**: `approve` rifiuta keyframe e clip bocciati (o con controllo in corso) salvo `overrideReason`, registrata come deroga; una clip non parte da un keyframe bocciato.
-- **Fotogrammi** (`frames.ts`, serve ffmpeg): foglio provini a 2 fotogrammi al secondo con i tempi per ogni clip controllata, `extract_frame` per concatenare (`chainFromPrevious`), `check_cut` per confrontare ultimo e primo frame ai tagli.
-- **Frame finale** (`endAssetId`) e **soggetti** per i modelli che li supportano (`input.endImage`, `input.elements`: Kling cita i soggetti come `@Element1`).
+- **Location geography** (`projects.geography`, tool `update_project`): driving side, lanes, direction of travel, slope, bends, landmarks. It goes into every prompt and every check.
+- **Rules** (`rules.ts`): house rules in `config/rules.json` (valid for every video, filtered by stage, shot type, element kind, keywords, blocking), element rules (`elements.rules_json`) and project rules (`projects.invariants_json`). `promptRules` puts the element and project ones into the prompts; `checkRules` hands the judges all the applicable ones as numbered checks; `parseJudgeOutput` turns every `checks[].ok = false` into a serious problem (`invariant`). `review_storyboard` flags a project without rules, recurring elements without rules or with a single view.
+- **Shot specification** per scene: `shotType`, `actionStart` (first frame), `actionEnd` (last frame), `continuity` (state at the END of the shot, key → value), `mustNot`, `transition`, `screenDirection`. The starting state of a scene is the final state of the previous one (`shotStates` in `direction.ts`).
+- **Compiled prompts** (`keyframeSections`, `clipSections`): the keyframe receives the starting state and what the first frame shows; the clip receives start, end, the only allowed changes (from → to), what stays still, the prohibitions, the geography and the direction. If the model has a length limit (`maxPromptChars`), the least important sections are dropped first.
+- **Direction review** (`reviewStoryboard`, tool `review_storyboard`, also run by `save_storyboard`): missing data, actions that models get wrong (`RISK_RULES`: walking backwards, POV shots, cars without a driver, unfixed doors, grabbing objects, falls, text), undescribed state changes, too many actions per clip, flips of the screen direction, a suggestion to chain continuous transitions.
+- **Blocking in screen coordinates** (`blocking`: for every character the viewer's side, depth, posture, what they hold and where they look, at the start and at the end): it becomes the "In frame only" and "Blocking in viewer coordinates" lines of the prompt, it is compared across cuts (side jumps, objects in hand that change) and it is required with two or more characters.
+- **Acting task** (`acting`): goal and tactic, the gaze as an action (from the method of the higgsfield-acting-director skill); it goes into the clip prompt and the check.
+- **Fixed prohibitions** at the end of every clip: no text or logos, no extra people, no music, nothing that appears or disappears without a cause.
+- **Product fidelity**: the judges check the elements of kind prop mentioned in the scene (in the clip at the first, middle and last frame); the image judge also receives their reference image.
+- **Storyboard grid** (`storyboard_grid`): a single image with one panel per scene, to approve before the keyframes.
+- **Routing by shot type** (`routing` in `config/models.json`): model given by hand > routing by `shotType` > default.
+- **Judges** (`judges` and `qa` in `config/models.json`, `qa.ts`): vision models that compare the result with the scene specification (never an intent written by hand). Defaults: `ci-gemini-image` on keyframes, `video-understanding` + `gemini-video` on clips (fal: a clip does not fit in a CheaperInference request), `ci-gemini-image` on cuts. One judge that fails the shot (or a medium or high severity problem) is enough to fail it. Every outcome is saved in the `reviews` table and its cost counts in the spending.
+- **Gates**: `approve` rejects keyframes and clips that failed (or whose check is still running) unless `overrideReason` is given, recorded as a waiver; a clip does not start from a failed keyframe.
+- **Frames** (`frames.ts`, needs ffmpeg): a contact sheet at 2 frames per second with timestamps for every checked clip, `extract_frame` to chain (`chainFromPrevious`), `check_cut` to compare the last and first frame at cuts.
+- **End frame** (`endAssetId`) and **subjects** for the models that support them (`input.endImage`, `input.elements`: Kling mentions subjects as `@Element1`).
 
-Le istruzioni di lavoro per l'assistente sono nel server MCP (`INSTRUCTIONS` in `apps/mcp/src/server.ts`): arrivano al client a ogni connessione.
+The working instructions for the assistant are in the MCP server (`INSTRUCTIONS` in `apps/mcp/src/server.ts`): they reach the client at every connection.
 
-## Generazioni asincrone
+## Asynchronous generations
 
-`generate` invia la richiesta al provider, salva `request_id` nel database e risponde subito. `check_generations` interroga il provider, scarica il file in `data/media/` e aggiorna stato e costo. Se il processo si riavvia, le generazioni in corso si riprendono dal database.
+`generate` sends the request to the provider, saves `request_id` in the database and answers immediately. `check_generations` polls the provider, downloads the file into the project folder and updates status and cost.
+
+- **fal** has a real queue: if the process restarts, the generations in progress resume from the database.
+- **CheaperInference** answers in a single HTTP call that stays open until the result is ready (up to about 800 s). `CheaperInferenceProvider` runs that call in the background and keeps its outcome in memory under a local request id; `poll` reads it. If the process restarts while a call is open, the generation is reported as failed ("request lost") and must be generated again. Binary results (audio) and base64 images are written to a temporary file and downloaded from there like any other URL.
 
 ## Budget
 
-- Ogni progetto può avere un `budgetUsd`. `generate` rifiuta le richieste che lo supererebbero (stima + speso).
-- `maxCostUsd` pone un tetto alla singola chiamata.
-- Le generazioni fallite hanno costo 0 e non contano nella spesa.
-- I prezzi sono in `config/models.json`, con il campo `verified`. Quelli con `verified: false` sono stime da confrontare con la pagina del modello.
+- Every project can have a `budgetUsd`. `generate` rejects requests that would exceed it (estimate + spent).
+- `maxCostUsd` caps a single call.
+- Failed generations cost 0 and do not count in the spending.
+- Prices are in `config/models.json`, with the `verified` field. Those with `verified: false` are estimates to compare with the model page.
 
-## Aggiungere un modello o un provider
+## Adding a model or a provider
 
-- Nuovo modello su fal: aggiungi una voce a `config/models.json` con endpoint, mappatura dei campi e percorso dell'URL nell'output. Poi `npm run verify-models`.
-- Nuovo provider (WaveSpeed, Replicate, API ufficiali): implementa `MediaProvider` (`submit`, `poll`, `upload`) in `packages/core/src/providers/`, registralo in `createStudio` e imposta `provider` nelle voci dei modelli. Per ora lo schema accetta `fal` e `mock`: estendi l'enum in `models.ts`.
+- New CheaperInference model: add an entry to `config/models.json` with `provider: "cheaperinference"`, `endpoint` set to the API path (`/v1/images/edits`, `/v1/videos/generations`, `/v1/audio/speech`), the model name in `input.fixed.model`, the field mapping and the path of the URL in the output. Then `npm run verify-models` checks it against the public catalog.
+- New fal model: add an entry with `provider: "fal"`, the fal endpoint, the field mapping and the path of the URL in the output. Then `npm run verify-models`.
+- New provider (WaveSpeed, Replicate, official APIs): implement `MediaProvider` (`submit`, `poll`, `upload`, `submitRaw`, `pollRaw`) in `packages/core/src/providers/`, register it in `createStudio`, extend the `provider` enum in `models.ts` and set `provider` in the model entries.
 
-## Dati
+## Data
 
-Tutto in `data/` (ignorata da git, creata alla prima esecuzione). Si può cambiare cartella con `STUDIO_DATA_DIR`.
+Everything in `data/` (ignored by git, created on the first run). The folder can be changed with `STUDIO_DATA_DIR`.
 
 ```
 data/
   studio.db
-  elements/<handle>/                  immagini di riferimento degli element
-  progetti/<nome-progetto>/
-    immagini/ audio/ video/           file con il nome dell'asset (s2-keyframe-3.png)
-  esportazioni/<nome-progetto>-<data>/
-    scena-01-<titolo>/                asset approvati: keyframe, clip, voce, effetti
-    storyboard.md  project.json       scaletta leggibile, metadati e costi
+  backup/                             database copies made by migrations
+  library/elements/<handle>/          images of library elements (no project)
+  projects/
+    <project-name>/
+      elements/<handle>/              reference images of the project's elements
+      images/ audio/ video/           files named after the asset (s2-keyframe-3.png)
+      qa/                             contact sheets of the checks
+      bible.md                        project bible
+  exports/<project-name>-<date>/
+    scene-01-<title>/                 approved assets: keyframe, clip, voice, effects
+    storyboard.md  bible.md  project.json
 ```
 
-- Il nome della cartella del progetto si ricava dal nome alla creazione e poi resta stabile (rinominare il progetto non la sposta). A parità di nome si aggiunge `-2`, `-3`.
-- Rinominare un asset rinomina anche il file e aggiorna il percorso della generazione collegata.
-- Il database conserva i percorsi relativi a `data/`, quindi si può spostare l'intera cartella.
-- `export_project` copia, non sposta: lo si può ripetere (ogni export ha data e ora nel nome). Con `includeAll` copia anche gli asset non approvati.
+- The project folder name is derived from the name at creation and then stays stable (renaming the project does not move it). If two names collide, `-2`, `-3` is added. `elements` is reserved for the shared element images.
+- Renaming an asset renames the file too and updates the path of the linked generation.
+- The database keeps paths relative to `data/`, so the whole folder can be moved.
+- `export_project` copies, it does not move: it can be repeated (every export has date and time in its name). With `includeAll` it also copies the unapproved assets.
+- Older installs used Italian folder names (`progetti`, `esportazioni`, `immagini`, `montaggio`, `bibbia.md`) and `data/elements`. `migrateDataLayout` (`layout.ts`, run by `createStudio` and by `npm run migrate-layout`) renames them, rewrites the stored paths and translates the bible headings, after taking a database backup.
 
-## Non ancora fatto
+## Not done yet
 
-- Montaggio finale (Remotion o ffmpeg) con voiceover, effetti e musica. Gli asset approvati per scena sono già il suo ingresso naturale.
-- Durata e anteprime degli asset (oggi si salva solo il tipo MIME).
-- Musica (nessun modello configurato) e montaggio a tempo di musica.
-- Benchmark dei modelli video per tipo di inquadratura (il routing è pronto, le scelte vanno misurate).
-- Interfaccia web.
+- Final editing (Remotion or ffmpeg) with voiceover, effects and music. The approved assets per scene are already its natural input.
+- Duration and previews of the assets (today only the MIME type is saved).
+- Music (no model configured) and editing to the beat of the music.
+- Benchmark of video models per shot type (the routing is ready, the choices have to be measured).
+- Web interface.

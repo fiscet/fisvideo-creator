@@ -1,9 +1,9 @@
 import type { ModelConfig } from "../models.js";
 
-/** Richiesta generica, indipendente dal provider. */
+/** Generic request, independent of the provider. */
 export interface GenerationRequest {
   prompt?: string;
-  /** Testo da leggere (voce) o descrizione dell'effetto sonoro. */
+  /** Text to read aloud (voiceover) or description of the sound effect. */
   text?: string;
   referenceImageUrls?: string[];
   referenceVideoUrls?: string[];
@@ -19,7 +19,7 @@ export interface GenerationRequest {
   voice?: string;
   seed?: number;
   numImages?: number;
-  /** Soggetti con immagini proprie (modelli con input.elements). */
+  /** Subjects with their own images (models with input.elements). */
   elements?: { frontalImageUrl: string; referenceImageUrls: string[] }[];
 }
 
@@ -34,22 +34,24 @@ export type PollResult =
   | { state: "failed"; error: string };
 
 /**
- * Contratto di ogni provider (fal, WaveSpeed, API ufficiali...).
- * Il flusso è sempre: submit → poll finché "done" → scarica. Così le generazioni
- * lunghe sopravvivono al riavvio del processo e nessuna chiamata resta bloccata.
+ * Contract of every provider (CheaperInference, fal, official APIs...).
+ * The flow is always: submit → poll until "done" → download. This way long
+ * generations survive a process restart and no call stays blocked.
  */
 export interface MediaProvider {
   readonly name: string;
+  /** true = upload() returns a self-contained URL (data URL): it is sent every time and never cached. */
+  readonly inlineUploads?: boolean;
   submit(model: ModelConfig, req: GenerationRequest): Promise<{ requestId: string }>;
   poll(model: ModelConfig, requestId: string): Promise<PollResult>;
-  /** Carica un file locale e restituisce un URL utilizzabile come riferimento. */
+  /** Uploads a local file and returns a URL usable as a reference. */
   upload(filePath: string): Promise<string>;
-  /** Chiamata generica a un endpoint (usata dai giudici): stesso flusso submit → poll. */
+  /** Generic call to an endpoint (used by the judges): same submit → poll flow. */
   submitRaw(endpoint: string, input: Record<string, unknown>): Promise<{ requestId: string }>;
   pollRaw(endpoint: string, requestId: string): Promise<RawPollResult>;
 }
 
-/** Durata effettiva accettata dal modello (arrotondata ai valori ammessi). */
+/** Duration actually accepted by the model (rounded to the allowed values). */
 export function resolveDuration(model: ModelConfig, requested: number | undefined): number | undefined {
   const d = model.input.duration;
   if (!d || requested === undefined) return requested;
@@ -63,7 +65,7 @@ export function resolveDuration(model: ModelConfig, requested: number | undefine
   return v;
 }
 
-/** Costruisce il corpo della richiesta secondo la mappatura dichiarata nel modello. */
+/** Builds the request body according to the mapping declared in the model. */
 export function buildInput(model: ModelConfig, req: GenerationRequest): Record<string, unknown> {
   const m = model.input;
   const input: Record<string, unknown> = { ...m.fixed };
@@ -100,14 +102,14 @@ export function buildInput(model: ModelConfig, req: GenerationRequest): Record<s
     const e = m.elements;
     input[e.field] = req.elements.slice(0, e.maxElements).map((el) => {
       const refs = el.referenceImageUrls.slice(0, e.maxReferences);
-      // Alcuni endpoint vogliono almeno un'immagine di riferimento: se manca, si ripete la frontale.
+      // Some endpoints want at least one reference image: if there is none, the frontal one is repeated.
       return { [e.frontal]: el.frontalImageUrl, [e.references]: refs.length ? refs : [el.frontalImageUrl] };
     });
   }
   return input;
 }
 
-/** Stima del costo in USD, secondo il prezzo dichiarato nel registro. */
+/** Cost estimate in USD, according to the price declared in the registry. */
 export function estimateCost(model: ModelConfig, req: GenerationRequest): number {
   const { unit, usd } = model.pricing;
   let units = 1;

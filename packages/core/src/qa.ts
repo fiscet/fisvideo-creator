@@ -2,27 +2,27 @@ import type { ContinuityState, QaVerdict, Review, ReviewIssue, ReviewTarget, Sce
 import { blockingLine, type ShotState } from "./direction.js";
 
 /**
- * Controlli di qualità: prompt per i modelli giudici, lettura delle risposte e verdetto finale.
- * L'intento arriva sempre dalla scaletta (mai scritto a mano), così il giudice confronta il
- * risultato con quello che era stato chiesto davvero.
+ * Quality checks: prompts for the judge models, parsing of the answers and the final verdict.
+ * The intent always comes from the shot list (never written by hand), so the judge compares the
+ * result with what was actually asked for.
  */
 
 export interface JudgeContext {
   target: ReviewTarget;
   brief: string;
   geography: string;
-  /** Regole fisse del progetto: il giudice le verifica una per una. */
+  /** The project's fixed rules: the judge checks them one by one. */
   invariants?: string[];
-  /** Regole e divieti del progetto (dalla bibbia). */
+  /** Rules and prohibitions of the project (from the bible). */
   rules: string;
   scene: Pick<Scene, "position" | "title" | "shotType" | "visualPrompt" | "motionPrompt" | "camera" | "actionStart" | "actionEnd" | "mustNot" | "transition" | "screenDirection"> &
     Partial<Pick<Scene, "blocking" | "acting">>;
-  /** Prodotti (element di tipo prop) citati nella scena: la loro fedeltà si controlla a parte. */
+  /** Products (elements of kind prop) mentioned in the scene: their fidelity is checked separately. */
   products?: { name: string; description: string }[];
-  /** Immagini di riferimento allegate dopo il media da giudicare (solo giudici di immagini). */
+  /** Reference images attached after the media to judge (image judges only). */
   referenceLabels?: string[];
   state: ShotState;
-  /** Solo per i tagli: la scena che precede. */
+  /** Cuts only: the preceding scene. */
   previous?: (Pick<Scene, "position" | "title" | "actionEnd" | "screenDirection"> & Partial<Pick<Scene, "blocking">>) | null;
 }
 
@@ -39,7 +39,7 @@ const list = (state: ContinuityState) =>
     .map(([k, v]) => `- ${k}: ${v}`)
     .join("\n");
 
-/** Prompt (e prompt di sistema) per un giudice. `maxChars` limita il prompt finale tagliando le regole e il brief. */
+/** Prompt (and system prompt) for a judge. `maxChars` limits the final prompt by trimming the rules and the brief. */
 export function buildJudgePrompt(ctx: JudgeContext, opts: { maxChars?: number; systemInPrompt?: boolean } = {}): { system: string; prompt: string } {
   const s = ctx.scene;
   const head =
@@ -77,7 +77,7 @@ export function buildJudgePrompt(ctx: JudgeContext, opts: { maxChars?: number; s
     }
   }
   if (s.mustNot.length && ctx.target !== "cut") stateLines.push(`Forbidden in this shot: ${s.mustNot.join("; ")}.`);
-  // Posizioni attese in coordinate di schermo (lato dello spettatore).
+  // Expected positions in screen coordinates (viewer's side).
   const b = s.blocking;
   if (b?.start.length && ctx.target !== "cut") {
     stateLines.push(`Expected positions (viewer's left/right) at the ${ctx.target === "clip" ? "start" : "frame"}: ${b.start.map(blockingLine).join("; ")}.`);
@@ -124,7 +124,7 @@ export function buildJudgePrompt(ctx: JudgeContext, opts: { maxChars?: number; s
   let brief = ctx.brief.trim();
   let geo = ctx.geography.trim();
   let prompt = assemble(build(rules, brief, geo));
-  // Se il prompt è troppo lungo si accorciano, nell'ordine, regole, brief e geografia.
+  // If the prompt is too long, rules, brief and geography are shortened, in that order.
   const max = opts.maxChars;
   if (max) {
     for (const cut of ["rules", "brief", "geo"] as const) {
@@ -142,11 +142,11 @@ export function buildJudgePrompt(ctx: JudgeContext, opts: { maxChars?: number; s
 
 const SEVERITIES = new Set(["high", "medium", "low"]);
 
-/** Estrae l'ultimo oggetto JSON con un campo "verdict" da un testo (anche dentro un blocco ```json). */
+/** Extracts the last JSON object with a "verdict" field from a text (also inside a ```json block). */
 function lastJsonObject(text: string): Record<string, unknown> | null {
   const blocks = [...text.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi)].map((m) => m[1]!);
   const candidates = [...blocks.reverse()];
-  // Oggetti {...} bilanciati nel testo, dall'ultimo al primo.
+  // Balanced {...} objects in the text, from the last to the first.
   const starts: number[] = [];
   for (let i = 0; i < text.length; i++) if (text[i] === "{") starts.push(i);
   for (const start of starts.reverse()) {
@@ -182,9 +182,9 @@ function lastJsonObject(text: string): Record<string, unknown> | null {
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v.trim() && !Number.isNaN(Number(v)) ? Number(v) : null);
 
 /**
- * Risposta JSON troncata (il giudice ha esaurito i token): recupera il verdetto dichiarato e i
- * controlli completi letti fin lì. Un "fail" troncato resta "fail" con i problemi trovati; un "pass"
- * troncato diventa "unknown", perché i controlli mancanti non sono stati visti.
+ * Truncated JSON answer (the judge ran out of tokens): recovers the declared verdict and the
+ * complete checks read so far. A truncated "fail" stays "fail" with the problems found; a truncated
+ * "pass" becomes "unknown", because the missing checks were not seen.
  */
 export function salvageTruncatedJudge(text: string): ReturnType<typeof parseJudgeOutput> | null {
   const m = /"verdict"\s*:\s*"(pass|fail)"/i.exec(text);
@@ -199,15 +199,15 @@ export function salvageTruncatedJudge(text: string): ReturnType<typeof parseJudg
   const issues: ReviewIssue[] = checks
     .filter((c) => c.ok === false)
     .map((c) => ({ tStart: null, tEnd: null, category: "invariant", severity: "high" as const, description: `Regola fissa violata: ${c.rule}${c.evidence ? ` (${c.evidence})` : ""}` }));
-  issues.push({ tStart: null, tEnd: null, category: "other", severity: "low", description: "Risposta del giudice troncata: controlli incompleti." });
+  issues.push({ tStart: null, tEnd: null, category: "other", severity: "low", description: "Judge answer truncated: incomplete checks." });
   const said = (m[1] ?? "").toLowerCase();
   const verdict: Verdict = said === "fail" || issues.some((i) => i.severity !== "low") ? "fail" : "unknown";
   return { verdict, issues, structured: false, checks };
 }
 
 /**
- * Legge la risposta di un giudice. Il verdetto finale è "fail" se il giudice boccia o segnala
- * almeno un problema di gravità alta o media; "pass" solo con problemi lievi o nessuno.
+ * Reads a judge's answer. The final verdict is "fail" if the judge fails the shot or reports
+ * at least one high or medium severity problem; "pass" only with minor problems or none.
  */
 export function parseJudgeOutput(text: string): { verdict: Verdict; issues: ReviewIssue[]; structured: boolean; checks: { rule: string; ok: boolean | "n/a"; evidence: string }[] } {
   const obj = lastJsonObject(text);
@@ -229,7 +229,7 @@ export function parseJudgeOutput(text: string): { verdict: Verdict; issues: Revi
       description: String(i.description ?? ""),
     };
   });
-  // Ogni regola fissa non rispettata diventa un problema grave.
+  // Every fixed rule that is not respected becomes a serious problem.
   const checks = (Array.isArray(obj.checks) ? (obj.checks as Record<string, unknown>[]) : []).map((c) => {
     const raw = String(c.ok ?? "").toLowerCase();
     const na = c.ok === null || raw === "n/a" || raw === "na" || raw === "not applicable";
@@ -248,7 +248,7 @@ export function parseJudgeOutput(text: string): { verdict: Verdict; issues: Revi
   return { verdict, issues, structured: true, checks };
 }
 
-/** Verdetto complessivo di un gruppo di giudici: basta un "fail" per bocciare. */
+/** Overall verdict of a group of judges: a single "fail" is enough to fail the shot. */
 export function combineVerdicts(reviews: Pick<Review, "status" | "verdict">[]): QaVerdict {
   if (!reviews.length) return "none";
   if (reviews.some((r) => r.status === "running")) return "pending";

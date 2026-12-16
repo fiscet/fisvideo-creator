@@ -6,43 +6,45 @@ export interface StudioPaths {
   rootDir: string;
   dataDir: string;
   dbPath: string;
-  /** Cartelle dei progetti: <progetti>/<nome-progetto>/immagini|audio|video. */
+  /** Project folders: <projects>/<project-name>/images|audio|video. The shared elements folder lives here too. */
   projectsDir: string;
-  /** Destinazione predefinita di export_project. */
+  /** Default destination of export_project. */
   exportsDir: string;
+  /** Reference images of the elements: <projects>/elements/<handle>/. */
   elementsDir: string;
   modelsConfigPath: string;
-  /** Regole di casa valide per ogni video (facoltativo: senza file nessuna regola di casa). */
+  /** House rules that apply to every video (optional: without the file there are no house rules). */
   rulesConfigPath?: string;
   seedElementsPath: string;
 }
 
-/** Radice del repository (packages/core/src → ../../..). */
+/** Repository root (packages/core/src → ../../..). */
 export function repoRoot(): string {
   return resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 }
 
-/** Carica `.env` dalla radice, se esiste, senza dipendenze esterne (Node ≥ 20.12). */
+/** Loads `.env` from the root, if present, without external dependencies (Node ≥ 20.12). */
 export function loadEnv(rootDir = repoRoot()): void {
   const file = join(rootDir, ".env");
   if (existsSync(file) && typeof process.loadEnvFile === "function") {
     try {
       process.loadEnvFile(file);
     } catch (e) {
-      console.error(`[fisvideo] .env non leggibile: ${(e as Error).message}`);
+      console.error(`[fisvideo] .env is not readable: ${(e as Error).message}`);
     }
   }
 }
 
 export function resolvePaths(rootDir = repoRoot()): StudioPaths {
   const dataDir = process.env.STUDIO_DATA_DIR ? resolve(process.env.STUDIO_DATA_DIR) : join(rootDir, "data");
+  const projectsDir = join(dataDir, "projects");
   return {
     rootDir,
     dataDir,
     dbPath: join(dataDir, "studio.db"),
-    projectsDir: join(dataDir, "progetti"),
-    exportsDir: join(dataDir, "esportazioni"),
-    elementsDir: join(dataDir, "elements"),
+    projectsDir,
+    exportsDir: join(dataDir, "exports"),
+    elementsDir: join(dataDir, "library", "elements"),
     modelsConfigPath: join(rootDir, "config", "models.json"),
     rulesConfigPath: join(rootDir, "config", "rules.json"),
     seedElementsPath: join(rootDir, "seed", "elements.json"),

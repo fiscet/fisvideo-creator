@@ -18,15 +18,15 @@ async function setup() {
   return { ...ctx, project, scenes: sb.scenes };
 }
 
-describe("regole fisse e regole di casa", () => {
-  it("il file di casa è valido e ha id unici", () => {
+describe("fixed rules and house rules", () => {
+  it("the house file is valid and has unique ids", () => {
     const { paths } = makeStudio();
     const rules = loadHouseRules(paths.rulesConfigPath!);
     expect(rules.length).toBeGreaterThan(5);
     expect(rules.some((r) => r.id === "vehicle_handedness")).toBe(true);
   });
 
-  it("le regole del progetto e dell'element entrano nel prompt del keyframe", async () => {
+  it("project and element rules go into the keyframe prompt", async () => {
     const { studio, provider, project, scenes } = await setup();
     studio.updateProject(project.id, { invariants: ["The car always stops in the right-hand lane."] });
     studio.upsertElement({ projectId: project.id, handle: "auto-rossa", name: "Auto rossa", kind: "prop", description: "Red convertible", rules: ["Left-hand drive: the steering wheel is on the LEFT seat."] });
@@ -35,12 +35,12 @@ describe("regole fisse e regole di casa", () => {
     expect(p).toContain("Hard rules, true in every frame:");
     expect(p).toContain("Auto rossa: Left-hand drive");
     expect(p).toContain("right-hand lane");
-    // un aggiornamento senza rules conserva quelle salvate
+    // an update without rules keeps the saved ones
     studio.upsertElement({ projectId: project.id, handle: "auto-rossa", name: "Auto rossa", kind: "prop", description: "Red convertible v2" });
     expect(studio.listRules(project.id).elements[0]!.rules[0]).toMatch(/LEFT seat/);
   });
 
-  it("i controlli del giudice dipendono da scena e fase", async () => {
+  it("the judge's checks depend on scene and stage", async () => {
     const { studio, project, scenes } = await setup();
     const car = studio.listRules(project.id, { sceneId: scenes[0]!.id, target: "keyframe" }).checks as string[];
     expect(car.some((c: string) => /steering wheel/.test(c))).toBe(true);
@@ -51,7 +51,7 @@ describe("regole fisse e regole di casa", () => {
     expect(meadow.some((c: string) => /steering wheel/.test(c))).toBe(false);
   });
 
-  it("il prompt del giudice elenca i controlli obbligatori numerati", async () => {
+  it("the judge prompt lists the mandatory checks, numbered", async () => {
     const { paths } = makeStudio();
     const house = loadHouseRules(paths.rulesConfigPath!);
     const scene = { shotType: "vehicle", title: "x", visualPrompt: "the car", motionPrompt: "", actionStart: "", actionEnd: "", camera: "", blocking: null } as never;
@@ -61,7 +61,7 @@ describe("regole fisse e regole di casa", () => {
     expect(prompt).toMatch(/\d+\. Nose points downhill\./);
   });
 
-  it("una regola violata dal giudice boccia anche se il verdetto dice pass", () => {
+  it("a rule violated according to the judge fails even if the verdict says pass", () => {
     const text = '```json\n{"verdict":"pass","checks":[{"rule":"Left-hand drive","ok":false,"evidence":"wheel on the right seat"},{"rule":"No text","ok":true,"evidence":""}],"issues":[]}\n```';
     const r = parseJudgeOutput(text);
     expect(r.verdict).toBe("fail");
@@ -70,14 +70,14 @@ describe("regole fisse e regole di casa", () => {
     expect(r.issues[0]!.description).toContain("wheel on the right seat");
   });
 
-  it("una regola non applicabile (n/a) non boccia", () => {
+  it("a rule that does not apply (n/a) does not fail", () => {
     const text = '```json\n{"verdict":"pass","checks":[{"rule":"Left-hand drive","ok":"n/a","evidence":"car too far"},{"rule":"No text","ok":true,"evidence":""}],"issues":[]}\n```';
     const r = parseJudgeOutput(text);
     expect(r.verdict).toBe("pass");
     expect(r.checks[0]!.ok).toBe("n/a");
   });
 
-  it("review_storyboard avvisa: nessuna regola fissa, element ricorrente senza regole e con una sola vista", async () => {
+  it("review_storyboard warns: no fixed rules, recurring element without rules and with a single view", async () => {
     const { studio, project } = await setup();
     const codes = studio.reviewStoryboard(project.id).issues.map((i) => i.code);
     expect(codes).toContain("no_invariants");
@@ -86,8 +86,8 @@ describe("regole fisse e regole di casa", () => {
   });
 });
 
-describe("clip predefinita", () => {
-  it("è image-to-video: il keyframe è il primo frame bloccato", async () => {
+describe("default clip", () => {
+  it("is image-to-video: the keyframe is the locked first frame", async () => {
     const ctx = makeStudio({ pollsBeforeDone: 0 });
     await ctx.studio.importElements();
     const project = ctx.studio.createProject({ name: "I2V", aspectRatio: "9:16", styleNote: "film", budgetUsd: 20 });
@@ -98,14 +98,14 @@ describe("clip predefinita", () => {
     const done = (await ctx.studio.refresh({ ids: [kf!.id] }))[0]!;
     ctx.studio.approve(sb.scenes[0]!.id, "keyframe", done.id);
     const [clip] = await ctx.studio.generate(sb.scenes[0]!.id, "clip", { allowUncheckedStart: true });
-    expect(clip!.modelId).toBe("happy-wan-i2v-480p");
+    expect(clip!.modelId).toBe("ci-happywan-i2v-480p");
     const req = ctx.provider.submissions.at(-1)!.request;
     expect(req.startImageUrl).toBeTruthy();
     expect(req.referenceImageUrls).toBeUndefined();
   });
 });
 
-describe("prodotto che cambia stato nella clip", () => {
+describe("product that changes state in the clip", () => {
   async function scene() {
     const ctx = makeStudio({ pollsBeforeDone: 0 });
     const project = ctx.studio.createProject({ name: "Borsa", aspectRatio: "9:16", styleNote: "film", budgetUsd: 20 });
@@ -125,20 +125,20 @@ describe("prodotto che cambia stato nella clip", () => {
     return { ...ctx, sceneId: sb.scenes[0]!.id, kfAsset: done.assetId! };
   }
 
-  it("blocca un modello che vede il prodotto solo nel primo frame", async () => {
+  it("blocks a model that sees the product only in the first frame", async () => {
     const { studio, sceneId } = await scene();
-    await expect(studio.generate(sceneId, "clip", { model: "h3-max-i2v", allowUncheckedStart: true })).rejects.toThrowError(/cambia stato/);
+    await expect(studio.generate(sceneId, "clip", { model: "h3-max-i2v", allowUncheckedStart: true })).rejects.toThrowError(/changes state/);
   });
 
-  it("passa con un ultimo frame o con un modello a riferimenti", async () => {
+  it("passes with a last frame or with a reference model", async () => {
     const { studio, sceneId, kfAsset } = await scene();
     await expect(studio.generate(sceneId, "clip", { model: "h3-max-i2v", allowUncheckedStart: true, endAssetId: kfAsset })).resolves.toHaveLength(1);
     await expect(studio.generate(sceneId, "clip", { model: "happy-wan-r2v-480p", allowUncheckedStart: true })).resolves.toHaveLength(1);
   });
 });
 
-describe("clip reference-to-video (HappyWan su scelta esplicita)", () => {
-  it("il keyframe è la prima immagine, dichiarato in apertura con la sintassi del modello", async () => {
+describe("reference-to-video clip (HappyWan, only when explicitly chosen)", () => {
+  it("the keyframe is the first image, declared at the opening with the model's syntax", async () => {
     const ctx = makeStudio({ pollsBeforeDone: 0 });
     await ctx.studio.importElements();
     const project = ctx.studio.createProject({ name: "R2V", aspectRatio: "9:16", styleNote: "film", budgetUsd: 20 });
@@ -161,21 +161,21 @@ describe("clip reference-to-video (HappyWan su scelta esplicita)", () => {
   });
 });
 
-describe("risposta del giudice troncata", () => {
-  it("un fail troncato resta fail con i controlli già letti", () => {
+describe("truncated judge answer", () => {
+  it("a truncated fail stays fail with the checks already read", () => {
     const text = '```json\n{\n  "verdict": "fail",\n  "checks": [\n    {\n      "rule": "1",\n      "ok": true,\n      "evidence": "ok"\n    },\n    {\n      "rule": "5",\n      "ok": false,\n      "evidence": "Car has a side vent"\n    },\n    {\n      "rule": "16",\n      "ok":';
     const r = parseJudgeOutput(text);
     expect(r.verdict).toBe("fail");
     expect(r.issues.some((i) => i.description.includes("side vent"))).toBe(true);
   });
-  it("un pass troncato diventa unknown", () => {
+  it("a truncated pass becomes unknown", () => {
     const text = '{\n "verdict": "pass",\n "checks": [ { "rule": "1", "ok": true, "evidence": "ok" }, { "rule": "2", "ok":';
     expect(parseJudgeOutput(text).verdict).toBe("unknown");
   });
 });
 
-describe("review_storyboard: azioni che i modelli non reggono", () => {
-  it("avvisa su veicolo in movimento + presa nella stessa clip e su motionPrompt troppo lunghi", async () => {
+describe("review_storyboard: actions that models cannot handle", () => {
+  it("warns about a moving vehicle + a grab in the same clip and about motionPrompts that are too long", async () => {
     const ctx = makeStudio({ pollsBeforeDone: 0 });
     const project = ctx.studio.createProject({ name: "Presa", aspectRatio: "9:16" });
     ctx.studio.saveStoryboard(project.id, {

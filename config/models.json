@@ -1,16 +1,257 @@
 {
   "defaults": {
-    "keyframe": "nano-banana-3-edit",
-    "clip": "happy-wan-i2v-480p",
-    "clipFinal": "happy-wan-i2v",
-    "voiceover": "eleven-v3-tts",
-    "sfx": "eleven-sfx",
+    "keyframe": "ci-nano-banana-3-edit",
+    "clip": "ci-happywan-i2v-480p",
+    "clipFinal": "ci-happywan-i2v",
+    "voiceover": "ci-eleven-v3-tts",
+    "sfx": "ci-sound-effects-v2",
     "voice": "Sarah"
   },
   "models": [
     {
+      "id": "ci-nano-banana-3-edit",
+      "label": "Nano Banana 3 Edit (keyframe with references) [CheaperInference]",
+      "provider": "cheaperinference",
+      "kind": "image",
+      "endpoint": "/v1/images/edits",
+      "input": {
+        "prompt": "prompt",
+        "referenceImages": {
+          "field": "input_references",
+          "mode": "array"
+        },
+        "aspectRatio": "aspect_ratio",
+        "fixed": {
+          "model": "gemini-nano-banana-3",
+          "n": 1,
+          "response_format": "url"
+        }
+      },
+      "output": {
+        "urlPath": "data.0.url"
+      },
+      "maxReferenceImages": 10,
+      "pricing": {
+        "unit": "image",
+        "usd": 0.022,
+        "verified": false,
+        "note": "Catalog price at 1K ($0.0336 list, 35% discount). Image edits accept up to 10 references as data URLs or HTTPS URLs. aspect_ratio is converted to the closest size (1024x1024, 1536x1024, 1024x1536). Confirm with verify-models."
+      }
+    },
+    {
+      "id": "ci-happywan-i2v-480p",
+      "label": "HappyWan, image-to-video 480p (drafts) [CheaperInference]",
+      "provider": "cheaperinference",
+      "kind": "video",
+      "endpoint": "/v1/videos/generations",
+      "input": {
+        "prompt": "prompt",
+        "startImage": "image_url",
+        "duration": {
+          "field": "duration_seconds",
+          "min": 2,
+          "max": 45
+        },
+        "aspectRatio": "aspect_ratio",
+        "fixed": {
+          "model": "happywan",
+          "resolution": "480p",
+          "audio": false
+        }
+      },
+      "output": {
+        "urlPath": "videos.0.url"
+      },
+      "pricing": {
+        "unit": "second",
+        "usd": 0.0495,
+        "verified": false,
+        "note": "Catalog price at 480p. The video endpoint has no end-frame field: the clip starts from the keyframe only. Duration limits copied from the fal version of the model, to confirm."
+      }
+    },
+    {
+      "id": "ci-happywan-i2v",
+      "label": "HappyWan, image-to-video 720p [CheaperInference]",
+      "provider": "cheaperinference",
+      "kind": "video",
+      "endpoint": "/v1/videos/generations",
+      "input": {
+        "prompt": "prompt",
+        "startImage": "image_url",
+        "duration": {
+          "field": "duration_seconds",
+          "min": 2,
+          "max": 45
+        },
+        "aspectRatio": "aspect_ratio",
+        "fixed": {
+          "model": "happywan",
+          "resolution": "720p",
+          "audio": false
+        }
+      },
+      "output": {
+        "urlPath": "videos.0.url"
+      },
+      "pricing": {
+        "unit": "second",
+        "usd": 0.099,
+        "verified": false,
+        "note": "Catalog price at 720p. No end-frame field. Duration limits to confirm."
+      }
+    },
+    {
+      "id": "ci-happywan-r2v",
+      "label": "HappyWan, reference-to-video 720p [CheaperInference]",
+      "provider": "cheaperinference",
+      "kind": "video",
+      "endpoint": "/v1/videos/generations",
+      "input": {
+        "prompt": "prompt",
+        "referenceImages": {
+          "field": "input_references",
+          "mode": "array"
+        },
+        "duration": {
+          "field": "duration_seconds",
+          "min": 2,
+          "max": 45
+        },
+        "aspectRatio": "aspect_ratio",
+        "fixed": {
+          "model": "happywan",
+          "resolution": "720p",
+          "audio": false
+        }
+      },
+      "output": {
+        "urlPath": "videos.0.url"
+      },
+      "maxReferenceImages": 9,
+      "referenceLabel": "Image {n}",
+      "pricing": {
+        "unit": "second",
+        "usd": 0.099,
+        "verified": false,
+        "note": "Catalog price at 720p. Reference images go in input_references; the keyframe is Image 1, the element photos follow. Maximum number of references to confirm."
+      }
+    },
+    {
+      "id": "ci-kling-v3-i2v",
+      "label": "Kling 3.0, image-to-video (final) [CheaperInference]",
+      "provider": "cheaperinference",
+      "kind": "video",
+      "endpoint": "/v1/videos/generations",
+      "input": {
+        "prompt": "prompt",
+        "startImage": "image_url",
+        "duration": {
+          "field": "duration_seconds",
+          "min": 3,
+          "max": 15
+        },
+        "aspectRatio": "aspect_ratio",
+        "fixed": {
+          "model": "kling-v3.0-i2v",
+          "audio": false
+        }
+      },
+      "output": {
+        "urlPath": "videos.0.url"
+      },
+      "maxPromptChars": 2500,
+      "pricing": {
+        "unit": "second",
+        "usd": 0.147,
+        "verified": false,
+        "note": "Catalog price of the PRO tier without audio. No end-frame or elements fields on this endpoint."
+      }
+    },
+    {
+      "id": "ci-minimax-h3-max-i2v",
+      "label": "MiniMax H3 Max, image-to-video 768p [CheaperInference]",
+      "provider": "cheaperinference",
+      "kind": "video",
+      "endpoint": "/v1/videos/generations",
+      "input": {
+        "prompt": "prompt",
+        "startImage": "image_url",
+        "duration": {
+          "field": "duration_seconds",
+          "min": 5,
+          "max": 15
+        },
+        "aspectRatio": "aspect_ratio",
+        "fixed": {
+          "model": "minimax-h3-max",
+          "resolution": "768p"
+        }
+      },
+      "output": {
+        "urlPath": "videos.0.url"
+      },
+      "pricing": {
+        "unit": "second",
+        "usd": 0.068,
+        "verified": false,
+        "note": "Catalog price at 768p (480p $0.0425). Native audio is generated with the video."
+      }
+    },
+    {
+      "id": "ci-eleven-v3-tts",
+      "label": "ElevenLabs v3, voiceover [CheaperInference]",
+      "provider": "cheaperinference",
+      "kind": "speech",
+      "endpoint": "/v1/audio/speech",
+      "input": {
+        "text": "input",
+        "voice": "voice",
+        "fixed": {
+          "model": "eleven-v3",
+          "response_format": "mp3"
+        }
+      },
+      "output": {
+        "urlPath": "audio.url"
+      },
+      "pricing": {
+        "unit": "char",
+        "usd": 2e-05,
+        "verified": false,
+        "note": "Billed per token ($68 per million input tokens): about 4 characters per token. Text limit 4096 characters. Voice names must exist on CheaperInference."
+      }
+    },
+    {
+      "id": "ci-sound-effects-v2",
+      "label": "ElevenLabs Sound Effects v2 [CheaperInference]",
+      "provider": "cheaperinference",
+      "kind": "sfx",
+      "endpoint": "/v1/audio/speech",
+      "input": {
+        "text": "input",
+        "duration": {
+          "field": "duration_seconds",
+          "min": 0.5,
+          "max": 30
+        },
+        "fixed": {
+          "model": "sound-effects-v2",
+          "prompt_influence": 0.5
+        }
+      },
+      "output": {
+        "urlPath": "audio.url"
+      },
+      "pricing": {
+        "unit": "second",
+        "usd": 0.002,
+        "verified": false,
+        "note": "Billed per second of generated audio; price taken from the fal version, to confirm."
+      }
+    },
+    {
       "id": "nano-banana-3-edit",
-      "label": "Nano Banana 3 Edit (keyframe con riferimenti)",
+      "label": "Nano Banana 3 Edit (keyframe with references) [fal]",
       "provider": "fal",
       "kind": "image",
       "endpoint": "google/nano-banana-3/edit",
@@ -35,12 +276,12 @@
         "unit": "image",
         "usd": 0.09,
         "verified": false,
-        "note": "A token: circa 0,06 $ a 1K con 3 riferimenti secondo estimate_cost di fal (12/12/2026), di più con molti riferimenti e thinking_level high. Default di fal per l'editing con riferimenti; accetta anche maschera (mask_url) e un video come contesto."
+        "note": "About $0.06 at 1K with 3 references per fal's estimate_cost (2026-12-12), more with many references and thinking_level high. fal's default for editing with references; also accepts a mask (mask_url) and a video as context."
       }
     },
     {
       "id": "nano-banana-2-edit",
-      "label": "Nano Banana 2 Edit (keyframe con riferimenti)",
+      "label": "Nano Banana 2 Edit (keyframe with references) [fal]",
       "provider": "fal",
       "kind": "image",
       "endpoint": "fal-ai/nano-banana-2/edit",
@@ -63,12 +304,12 @@
         "unit": "image",
         "usd": 0.08,
         "verified": true,
-        "note": "0,08 $ a immagine a 1K secondo la pagina del modello su fal. Il nome del campo image_urls va confermato con verify-models."
+        "note": "$0.08 per image at 1K per the model page on fal. Confirm the image_urls field name with verify-models."
       }
     },
     {
       "id": "kling-v2-5-turbo-i2v",
-      "label": "Kling 2.5 Turbo Standard, image-to-video (bozze)",
+      "label": "Kling 2.5 Turbo Standard, image-to-video (drafts) [fal]",
       "provider": "fal",
       "kind": "video",
       "endpoint": "fal-ai/kling-video/v2.5-turbo/standard/image-to-video",
@@ -92,12 +333,12 @@
         "unit": "second",
         "usd": 0.07,
         "verified": false,
-        "note": "Stima prudente, da confermare sulla pagina del modello. Campi image_url e duration (5 o 10) dalla documentazione fal."
+        "note": "Conservative estimate, to confirm on the model page. Fields image_url and duration (5 or 10) from the fal documentation."
       }
     },
     {
       "id": "kling-v3-pro-i2v",
-      "label": "Kling 3.0 Pro, image-to-video (finale)",
+      "label": "Kling 3.0 Pro, image-to-video (final) [fal]",
       "provider": "fal",
       "kind": "video",
       "endpoint": "fal-ai/kling-video/v3/pro/image-to-video",
@@ -130,13 +371,13 @@
         "unit": "second",
         "usd": 0.14,
         "verified": true,
-        "note": "0,14 $/s secondo get_pricing di fal (12/12/2026); l'audio nativo è spento. Accetta frame finale ed elements (soggetti con immagine frontale + riferimenti, citati come @Element1). Prompt massimo 2500 caratteri."
+        "note": "$0.14/s per fal's get_pricing (2026-12-12); native audio is off. Accepts an end frame and elements (subjects with a frontal image + references, mentioned as @Element1). Prompt limit 2500 characters."
       },
       "maxPromptChars": 2500
     },
     {
       "id": "seedance-2-i2v",
-      "label": "Seedance 2.0, image-to-video",
+      "label": "Seedance 2.0, image-to-video [fal]",
       "provider": "fal",
       "kind": "video",
       "endpoint": "bytedance/seedance-2.0/image-to-video",
@@ -158,12 +399,12 @@
         "unit": "second",
         "usd": 0.12,
         "verified": false,
-        "note": "Prezzo e intervallo di durata stimati: confermare con verify-models e sulla pagina del modello."
+        "note": "Price and duration range are estimates: confirm with verify-models and on the model page."
       }
     },
     {
       "id": "seedance-2-5-r2v",
-      "label": "Seedance 2.5, reference-to-video multimodale",
+      "label": "Seedance 2.5, multimodal reference-to-video [fal]",
       "provider": "fal",
       "kind": "video",
       "endpoint": "bytedance/seedance-2.5/us/reference-to-video",
@@ -205,12 +446,12 @@
         "unit": "second",
         "usd": 0.21,
         "verified": true,
-        "note": "Token-based: 480p 9:16 4 s = 38.830 token x 0,0000214 $ = 0,83 $ (estimate_cost di fal, 14/12/2026), circa 0,21 $/s. A 720p costa circa il doppio."
+        "note": "Token-based: 480p 9:16 4 s = 38,830 tokens x $0.0000214 = $0.83 (fal estimate_cost, 2026-12-14), about $0.21/s. 720p costs about double."
       }
     },
     {
       "id": "eleven-v3-tts",
-      "label": "ElevenLabs v3, voce fuori campo",
+      "label": "ElevenLabs v3, voiceover [fal]",
       "provider": "fal",
       "kind": "speech",
       "endpoint": "fal-ai/elevenlabs/tts/eleven-v3",
@@ -226,12 +467,12 @@
         "unit": "char",
         "usd": 0.0001,
         "verified": false,
-        "note": "Prezzo a carattere stimato: confermare sulla pagina del modello."
+        "note": "Per-character price is an estimate: confirm on the model page."
       }
     },
     {
       "id": "eleven-sfx",
-      "label": "ElevenLabs Sound Effects v3",
+      "label": "ElevenLabs Sound Effects v3 [fal]",
       "provider": "fal",
       "kind": "sfx",
       "endpoint": "elevenlabs/sound-effects/v3",
@@ -253,12 +494,12 @@
         "unit": "second",
         "usd": 0.002,
         "verified": true,
-        "note": "0,002 $/s (get_pricing fal, 12/12/2026). L'endpoint precedente fal-ai/elevenlabs/sound-effects non risponde più: sostituito da elevenlabs/sound-effects/v3."
+        "note": "$0.002/s (fal get_pricing, 2026-12-12). The previous endpoint fal-ai/elevenlabs/sound-effects no longer responds: replaced by elevenlabs/sound-effects/v3."
       }
     },
     {
       "id": "h3-max-i2v",
-      "label": "MiniMax H3 Max, image-to-video 768p",
+      "label": "MiniMax H3 Max, image-to-video 768p [fal]",
       "provider": "fal",
       "kind": "video",
       "endpoint": "minimax/h3-max/image-to-video",
@@ -283,12 +524,12 @@
         "unit": "second",
         "usd": 0.08,
         "verified": true,
-        "note": "0,08 $/s a 768p (480p 0,05, 1080p 0,16). Audio nativo generato insieme al video. Frame finale con end_image_url. Espansione del prompt disattivata: i prompt compilati dalla scaletta sono già precisi e l'espansione può aggiungere azioni non richieste."
+        "note": "$0.08/s at 768p (480p $0.05, 1080p $0.16). Native audio is generated with the video. End frame via end_image_url. Prompt expansion is disabled: prompts compiled from the shot list are already precise and expansion can add actions nobody asked for."
       }
     },
     {
       "id": "h3-max-i2v-480p",
-      "label": "MiniMax H3 Max, image-to-video 480p (bozze)",
+      "label": "MiniMax H3 Max, image-to-video 480p (drafts) [fal]",
       "provider": "fal",
       "kind": "video",
       "endpoint": "minimax/h3-max/image-to-video",
@@ -313,12 +554,12 @@
         "unit": "second",
         "usd": 0.05,
         "verified": true,
-        "note": "0,05 $/s a 480p secondo get_pricing di fal (12/12/2026). Stesso modello delle clip finali: la bozza anticipa movimento e fisica a costo minore."
+        "note": "$0.05/s at 480p per fal's get_pricing (2026-12-12). Same model as the final clips: the draft previews motion and physics at a lower cost."
       }
     },
     {
       "id": "happy-wan-i2v-480p",
-      "label": "HappyWan, image-to-video 480p (bozze)",
+      "label": "HappyWan, image-to-video 480p (drafts) [fal]",
       "provider": "fal",
       "kind": "video",
       "endpoint": "alibaba/happy-wan/image-to-video",
@@ -344,12 +585,12 @@
         "unit": "second",
         "usd": 0.05,
         "verified": true,
-        "note": "0,05 $/s a 480p (estimate_cost di fal, 14/12/2026). Primo e ultimo frame, durata libera 2-45 s: niente secondi pagati e tagliati. Audio disattivato: suoni e musica in montaggio."
+        "note": "$0.05/s at 480p (fal estimate_cost, 2026-12-14). First and last frame, free duration 2-45 s: no seconds paid and then cut. Audio is off: sounds and music are added in editing."
       }
     },
     {
       "id": "happy-wan-i2v",
-      "label": "HappyWan, image-to-video 720p",
+      "label": "HappyWan, image-to-video 720p [fal]",
       "provider": "fal",
       "kind": "video",
       "endpoint": "alibaba/happy-wan/image-to-video",
@@ -375,12 +616,12 @@
         "unit": "second",
         "usd": 0.1,
         "verified": true,
-        "note": "0,10 $/s a 720p (estimate_cost di fal, 14/12/2026). Primo e ultimo frame."
+        "note": "$0.10/s at 720p (fal estimate_cost, 2026-12-14). First and last frame."
       }
     },
     {
       "id": "happy-wan-r2v-480p",
-      "label": "HappyWan, reference-to-video 480p",
+      "label": "HappyWan, reference-to-video 480p [fal]",
       "provider": "fal",
       "kind": "video",
       "endpoint": "alibaba/happy-wan/reference-to-video",
@@ -417,13 +658,13 @@
         "unit": "second",
         "usd": 0.05,
         "verified": true,
-        "note": "0,05 $/s a 480p; i secondi dei video di riferimento si pagano in aggiunta. Il keyframe è Image 1, le foto degli element seguono."
+        "note": "$0.05/s at 480p; the seconds of reference videos are charged on top. The keyframe is Image 1, the element photos follow."
       },
       "referenceLabel": "Image {n}"
     },
     {
       "id": "happy-wan-r2v",
-      "label": "HappyWan, reference-to-video 720p",
+      "label": "HappyWan, reference-to-video 720p [fal]",
       "provider": "fal",
       "kind": "video",
       "endpoint": "alibaba/happy-wan/reference-to-video",
@@ -460,7 +701,7 @@
         "unit": "second",
         "usd": 0.1,
         "verified": true,
-        "note": "0,10 $/s a 720p (estimate_cost di fal, 14/12/2026); i secondi dei video di riferimento si pagano in aggiunta."
+        "note": "$0.10/s at 720p (fal estimate_cost, 2026-12-14); the seconds of reference videos are charged on top."
       },
       "referenceLabel": "Image {n}"
     }
@@ -472,8 +713,36 @@
   },
   "judges": [
     {
+      "id": "ci-gemini-image",
+      "label": "Gemini 3.1 Pro, images [CheaperInference]",
+      "provider": "cheaperinference",
+      "media": "image",
+      "endpoint": "/v1/chat/completions",
+      "input": {
+        "media": "image_urls",
+        "mediaMode": "array",
+        "prompt": "prompt",
+        "system": "system_prompt",
+        "fixed": {
+          "model": "gemini-3.1-pro-preview",
+          "temperature": 0.2,
+          "max_tokens": 16000
+        }
+      },
+      "output": {
+        "textPath": "choices.0.message.content",
+        "costPath": "billing.billed_cost_usd"
+      },
+      "pricing": {
+        "unit": "call",
+        "usd": 0.01,
+        "verified": false,
+        "note": "Token-based, estimate. The real cost is read from the response. Video judges stay on fal: a clip does not fit in the request size limit when sent inline."
+      }
+    },
+    {
       "id": "video-understanding",
-      "label": "fal Video Understanding, analisi dettagliata",
+      "label": "fal Video Understanding, detailed analysis [fal]",
       "provider": "fal",
       "media": "video",
       "endpoint": "fal-ai/video-understanding",
@@ -493,12 +762,12 @@
         "unit": "second",
         "usd": 0.002,
         "verified": true,
-        "note": "0,01 $ ogni 5 s di video. Nella taratura del 12/12/2026 ha trovato la maggior parte dei difetti noti e sente anche l'audio."
+        "note": "$0.01 every 5 s of video. In the 2026-12-12 calibration it found most of the known defects and also hears the audio."
       }
     },
     {
       "id": "gemini-video",
-      "label": "Gemini 3.1 Pro via OpenRouter, video",
+      "label": "Gemini 3.1 Pro via OpenRouter on fal, video [fal]",
       "provider": "fal",
       "media": "video",
       "endpoint": "openrouter/router/video",
@@ -522,12 +791,12 @@
         "unit": "call",
         "usd": 0.02,
         "verified": false,
-        "note": "A token: circa 0,015 $ per clip da 5 s nella taratura del 12/12/2026. Il costo reale viene letto dalla risposta."
+        "note": "Token-based: about $0.015 per 5 s clip in the 2026-12-12 calibration. The real cost is read from the response."
       }
     },
     {
       "id": "gemini-image",
-      "label": "Gemini 3.1 Pro via OpenRouter, immagini",
+      "label": "Gemini 3.1 Pro via OpenRouter on fal, images [fal]",
       "provider": "fal",
       "media": "image",
       "endpoint": "openrouter/router/vision",
@@ -551,20 +820,20 @@
         "unit": "call",
         "usd": 0.01,
         "verified": false,
-        "note": "A token, stima. Il costo reale viene letto dalla risposta."
+        "note": "Token-based, estimate. The real cost is read from the response."
       }
     }
   ],
   "qa": {
     "keyframe": [
-      "gemini-image"
+      "ci-gemini-image"
     ],
     "clip": [
       "video-understanding",
       "gemini-video"
     ],
     "cut": [
-      "gemini-image"
+      "ci-gemini-image"
     ]
   }
 }

@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Orchestratore personale per video AI multi-scena: elements in SQLite, provider intercambiabili, server MCP.",
+  "description": "Personal orchestrator for multi-scene AI videos: elements in SQLite, interchangeable providers, MCP server.",
   "workspaces": [
     "packages/*",
     "apps/*"
@@ -17,7 +17,8 @@
     "test": "vitest run",
     "seed": "tsx packages/core/src/cli.ts seed",
     "cache-elements": "tsx packages/core/src/cli.ts cache-elements",
-    "verify-models": "tsx packages/core/src/cli.ts verify-models"
+    "verify-models": "tsx packages/core/src/cli.ts verify-models",
+    "migrate-layout": "tsx packages/core/src/cli.ts migrate-layout"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^7.6.13",

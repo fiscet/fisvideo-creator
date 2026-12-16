@@ -1,6 +1,6 @@
 /**
- * Tipi di dominio. Nessuna dipendenza da database, provider o protocollo MCP:
- * sono il contratto condiviso da qualsiasi interfaccia (MCP oggi, web domani).
+  * Domain types. No dependency on the database, providers or the MCP protocol:
+  * they are the contract shared by any interface (MCP today, web tomorrow).
  */
 
 export type ElementKind = "character" | "prop" | "environment" | "voice" | "style";
@@ -8,11 +8,11 @@ export type ElementKind = "character" | "prop" | "environment" | "voice" | "styl
 export interface ElementImage {
   id: string;
   elementId: string;
-  /** URL originale (es. CDN di Higgsfield). */
+  /** Original URL (e.g. Higgsfield CDN). */
   url: string | null;
-  /** Copia locale, relativa alla cartella dati. */
+  /** Local copy, relative to the data folder. */
   localPath: string | null;
-  /** URL ospitato dal provider (cache dell'upload). */
+  /** URL hosted by the provider (upload cache). */
   hostedUrl: string | null;
   role:
     | "primary"
@@ -29,23 +29,23 @@ export interface ElementImage {
     | "detail"
     | "wide";
   position: number;
-  /** Asset di progetto da cui deriva l'immagine, se creata da un asset. */
+  /** Project asset the image derives from, if it was created from an asset. */
   assetId: string | null;
 }
 
 export interface Element {
   id: string;
-  /** Progetto a cui appartiene; null = libreria, da copiare in un progetto prima dell'uso. */
+  /** Project it belongs to; null = library, to be copied into a project before use. */
   projectId: string | null;
-  /** Nome per le menzioni: `@mila`, `@nuvi-grande`. */
+  /** Name used in mentions: `@mila`, `@nuvi-grande`. */
   handle: string;
   name: string;
   kind: ElementKind;
   description: string;
   voiceId: string | null;
   /**
-   * Regole fisse dell'element nel suo progetto (es. per un'auto:
-   * "left-hand drive: the steering wheel is on the LEFT seat"). Entrano nei prompt e nei controlli.
+    * Fixed rules of the element in its project (e.g. for a car:
+   * "left-hand drive: the steering wheel is on the LEFT seat"). They go into the prompts and the checks.
    */
   rules: string[];
   images: ElementImage[];
@@ -60,19 +60,19 @@ export interface Project {
   aspectRatio: string;
   styleNote: string;
   budgetUsd: number | null;
-  /** Nome della cartella in data/progetti/. Stabile: non cambia se si rinomina il progetto. */
+  /** Name of the folder in data/projects/. Stable: it does not change if the project is renamed. */
   folder: string | null;
   /**
-   * Geografia della location, valida per tutte le scene: lato di guida, corsie, senso di marcia,
-   * pendenza, curve, dove si ferma chi, punti di riferimento. Entra nei prompt e nei controlli.
+    * Geography of the location, valid for all scenes: driving side, lanes, direction of travel,
+    * slope, bends, where things stop, landmarks. Goes into the prompts and the checks.
    */
   geography: string;
   /**
-   * Regole che valgono in ogni inquadratura e che i giudici verificano una per una
-   * (es. "volante a sinistra", "auto sempre nella corsia di destra"). Una violazione boccia.
+    * Rules that hold in every shot and that the judges check one by one
+    * (e.g. "steering wheel on the left", "car always in the right-hand lane"). A violation fails the shot.
    */
   invariants: string[];
-  /** Tetto di spesa per singola scena (keyframe + clip). null = nessun tetto. */
+  /** Spending cap per single scene (keyframe + clip). null = no cap. */
   sceneBudgetUsd: number | null;
   createdAt: string;
 }
@@ -80,7 +80,7 @@ export interface Project {
 export type AssetKind = "image" | "audio" | "video";
 export type AssetSource = "upload" | "generated";
 
-/** File di un progetto (immagine, audio o video), caricato o generato. */
+/** File of a project (image, audio or video), uploaded or generated. */
 export interface Asset {
   id: string;
   projectId: string;
@@ -89,12 +89,12 @@ export interface Asset {
   description: string;
   tags: string[];
   source: AssetSource;
-  /** Generazione che l'ha prodotto (solo asset generati): contiene prompt, modello e costo. */
+  /** Generation that produced it (generated assets only): holds prompt, model and cost. */
   generationId: string | null;
-  /** Asset da cui deriva (es. il keyframe di una clip). */
+  /** Asset it derives from (e.g. the keyframe of a clip). */
   parentAssetId: string | null;
   mime: string | null;
-  /** Copia locale, relativa alla cartella dati. */
+  /** Local copy, relative to the data folder. */
   localPath: string | null;
   url: string | null;
   hostedUrl: string | null;
@@ -108,7 +108,7 @@ export type Stage = "keyframe" | "clip" | "voiceover" | "sfx";
 
 export interface Generation {
   id: string;
-  /** Asset creato quando la generazione è riuscita. */
+  /** Asset created when the generation succeeded. */
   assetId: string | null;
   projectId: string;
   sceneId: string | null;
@@ -129,20 +129,20 @@ export interface Generation {
   finishedAt: string | null;
 }
 
-/** Tipo di inquadratura: decide il modello (routing) e le regole di regia applicate. */
+/** Shot type: decides the model (routing) and the direction rules applied. */
 export type ShotType = "product" | "character" | "vehicle" | "action" | "landscape" | "packshot" | "other";
-/** Come si entra nella scena dalla precedente. `continuous` = la camera prosegue: si concatena dall'ultimo frame. */
+/** How the scene is entered from the previous one. `continuous` = the camera keeps going: chain from the last frame. */
 export type Transition = "cut" | "match_cut" | "continuous" | "time_jump";
-/** Direzione del movimento principale sullo schermo (regola dei 180 gradi). */
+/** Direction of the main movement on screen (180-degree rule). */
 export type ScreenDirection = "left_to_right" | "right_to_left" | "toward_camera" | "away_from_camera" | "static";
 /**
- * Stato di continuità: chiave → valore, es. { "auto.portiere": "chiuse", "borsa": "sul sedile del passeggero" }.
- * In ogni scena si indicano solo le chiavi che valgono o cambiano alla FINE dell'inquadratura;
- * lo stato iniziale è quello finale della scena precedente.
+  * Continuity state: key → value, e.g. { "car.doors": "closed", "bag": "on the passenger seat" }.
+  * Each scene lists only the keys that hold or change at the END of the shot;
+  * the starting state is the final state of the previous scene.
  */
 export type ContinuityState = Record<string, string>;
 
-/** Posizione di un personaggio o di un oggetto in coordinate di schermo (lato dello spettatore). */
+/** Position of a character or an object in screen coordinates (viewer's side). */
 export interface BlockingEntry {
   /** Element (@handle) o nome libero. */
   who: string;
@@ -151,12 +151,12 @@ export interface BlockingEntry {
   posture?: string;
   /** Cosa tiene in mano. */
   holds?: string;
-  /** Dove guarda o verso dove è rivolto. */
+  /** Where they look or which way they face. */
   facing?: string;
 }
 
 export interface Blocking {
-  /** Da dove riprende la camera (es. "dal ciglio della strada, guardando in discesa"). */
+  /** Where the camera shoots from (e.g. "from the roadside, looking downhill"). */
   camera?: string;
   start: BlockingEntry[];
   end: BlockingEntry[];
@@ -181,26 +181,26 @@ export interface Scene {
   voiceover: string;
   sfx: string;
   shotType: ShotType;
-  /** Cosa si vede e cosa succede nel primo frame. */
+  /** What is seen and what happens in the first frame. */
   actionStart: string;
-  /** Cosa si vede e come finisce l'azione nell'ultimo frame. */
+  /** What is seen and how the action ends in the last frame. */
   actionEnd: string;
-  /** Stato a fine inquadratura (solo le chiavi che valgono o cambiano qui). */
+  /** State at the end of the shot (only the keys that hold or change here). */
   continuity: ContinuityState;
-  /** Cose che non devono succedere in questa inquadratura. */
+  /** Things that must not happen in this shot. */
   mustNot: string[];
   transition: Transition;
   screenDirection: ScreenDirection | null;
-  /** Posizioni in coordinate di schermo nel primo e nell'ultimo frame. */
+  /** Positions in screen coordinates in the first and last frame. */
   blocking: Blocking | null;
-  /** Compito d'attore: direzione di scena, motivo, obiettivo, ostacolo, tattica (lo sguardo come azione). */
+  /** Acting task: stage direction, motive, goal, obstacle, tactic (the gaze as an action). */
   acting: string;
   /**
-   * Se la geografia e le regole fisse del progetto valgono per questa scena (false per scene in un
-   * altro luogo, es. la villa in un film ambientato soprattutto sulla strada).
+    * Whether the project's geography and fixed rules apply to this scene (false for scenes in another
+    * place, e.g. the villa in a film set mostly on the road).
    */
   useGeography: boolean;
-  /** Id di asset (non di generazioni). */
+  /** Asset ids (not generation ids). */
   approvedKeyframeId: string | null;
   approvedClipId: string | null;
   approvedVoiceoverId: string | null;
@@ -213,13 +213,13 @@ export interface ProjectSummary {
   assetCounts: Record<AssetKind, number>;
   scenes: Scene[];
   totalDurationS: number;
-  /** Approvazioni in deroga ai giudici: se crescono, il metodo non sta funzionando. */
+  /** Approvals that override the judges: if they grow, the method is not working. */
   overrides: number;
   spentUsd: number;
   remainingUsd: number | null;
 }
 
-// ───────────────────────── Controlli di qualità ─────────────────────────
+// ───────────────────────── Quality checks ─────────────────────────
 
 export type ReviewTarget = "keyframe" | "clip" | "cut";
 export type Verdict = "pass" | "fail" | "unknown";
@@ -232,19 +232,19 @@ export interface ReviewIssue {
   description: string;
 }
 
-/** Giudizio di un modello (o una deroga dell'utente) su un asset. */
+/** A model's verdict (or a user's waiver) on an asset. */
 export interface Review {
   id: string;
   projectId: string;
   sceneId: string | null;
-  /** Asset giudicato (per un taglio: la clip che segue il taglio). */
+  /** Judged asset (for a cut: the clip that follows the cut). */
   assetId: string;
-  /** Per un taglio: la clip che precede. */
+  /** For a cut: the clip that precedes. */
   relatedAssetId: string | null;
-  /** Raggruppa i giudici lanciati insieme. */
+  /** Groups the judges launched together. */
   batchId: string;
   target: ReviewTarget;
-  /** Id del giudice in config/models.json, oppure "override" per una deroga dell'utente. */
+  /** Judge id in config/models.json, or "override" for a user's waiver. */
   judgeId: string;
   endpoint: string | null;
   requestId: string | null;
@@ -265,7 +265,7 @@ export interface QaStatus {
   assetId: string;
   verdict: QaVerdict;
   batchId: string | null;
-  /** Problemi di gravità alta o media dell'ultimo controllo. */
+  /** High or medium severity problems of the latest check. */
   issues: (ReviewIssue & { judgeId: string })[];
   overrideReason: string | null;
 }

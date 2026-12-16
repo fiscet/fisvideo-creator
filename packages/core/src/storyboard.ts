@@ -1,75 +1,75 @@
 import * as z from "zod/v4";
 
 /**
- * Formato della scaletta. Chi la produce (io in chat, un LLM dentro l'app, o tu
- * a mano) deve rispettare questo schema: è il contratto tra ideazione e produzione.
- * Nei prompt si citano gli element con @handle (es. "@mila abbraccia @nuvi-grande").
+ * Shot-list format. Whoever produces it (the assistant in chat, an LLM inside the app, or you
+ * by hand) must follow this schema: it is the contract between ideation and production.
+ * In prompts, elements are mentioned with @handle (e.g. "@mila hugs @nuvi-grande").
  */
 const BlockingEntrySchema = z.object({
-  who: z.string().min(1).describe("@handle o nome"),
-  side: z.enum(["left", "center", "right", "gone"]).describe("Lato dello schermo visto dallo spettatore; gone = fuori campo"),
+  who: z.string().min(1).describe("@handle or name"),
+  side: z.enum(["left", "center", "right", "gone"]).describe("Screen side as seen by the viewer; gone = off screen"),
   depth: z.enum(["near", "middle", "far"]).optional(),
   posture: z.string().optional(),
-  holds: z.string().optional().describe("Cosa tiene in mano"),
-  facing: z.string().optional().describe("Dove guarda o verso dove è rivolto"),
+  holds: z.string().optional().describe("What they hold in their hands"),
+  facing: z.string().optional().describe("Where they look or which way they face"),
 });
 
 export const BlockingSchema = z.object({
-  camera: z.string().optional().describe("Da dove riprende la camera"),
+  camera: z.string().optional().describe("Where the camera shoots from"),
   start: z.array(BlockingEntrySchema).default([]),
   end: z.array(BlockingEntrySchema).default([]),
 });
 
 export const SceneInputSchema = z.object({
-  title: z.string().min(1).describe("Titolo breve della scena"),
-  durationS: z.number().min(1).max(60).describe("Durata prevista in secondi"),
+  title: z.string().min(1).describe("Short scene title"),
+  durationS: z.number().min(1).max(60).describe("Planned duration in seconds"),
   visualPrompt: z
     .string()
     .min(5)
-    .describe("Descrizione dell'inquadratura per il keyframe. Cita gli element con @handle."),
-  motionPrompt: z.string().default("").describe("Cosa si muove nella clip (azione e movimento di camera)"),
-  camera: z.string().default("").describe("Note di regia: inquadratura, lente, movimento"),
-  voiceover: z.string().default("").describe("Testo parlato in questa scena, se c'è"),
-  sfx: z.string().default("").describe("Effetti sonori desiderati, se servono"),
+    .describe("Description of the shot for the keyframe. Mention elements with @handle."),
+  motionPrompt: z.string().default("").describe("What moves in the clip (action and camera movement)"),
+  camera: z.string().default("").describe("Direction notes: framing, lens, movement"),
+  voiceover: z.string().default("").describe("Spoken text in this scene, if any"),
+  sfx: z.string().default("").describe("Desired sound effects, if needed"),
   shotType: z
     .enum(["product", "character", "vehicle", "action", "landscape", "packshot", "other"])
     .default("other")
-    .describe("Tipo di inquadratura: decide il modello consigliato e le regole di regia"),
-  actionStart: z.string().default("").describe("Primo frame: chi c'è, dove, in che posizione e cosa sta facendo"),
-  actionEnd: z.string().default("").describe("Ultimo frame: come finisce l'azione e dove si trova ciascuno"),
+    .describe("Shot type: decides the recommended model and the direction rules"),
+  actionStart: z.string().default("").describe("First frame: who is there, where, in what position and what they are doing"),
+  actionEnd: z.string().default("").describe("Last frame: how the action ends and where everyone is"),
   continuity: z
     .record(z.string(), z.string())
     .default({})
     .describe(
-      "Stato a FINE inquadratura, solo chiavi che valgono o cambiano qui (es. {\"auto.posizione\": \"corsia destra, 3 m prima della curva a sinistra, muso in discesa\", \"auto.portiere\": \"chiuse\", \"borsa\": \"sedile passeggero\"}). Le scene successive lo ereditano.",
+      "State at the END of the shot, only keys that hold or change here (e.g. {\"car.position\": \"right lane, 3 m before the left bend, nose downhill\", \"car.doors\": \"closed\", \"bag\": \"passenger seat\"}). Later scenes inherit it.",
     ),
-  mustNot: z.array(z.string()).default([]).describe("Cose che non devono succedere (es. 'la portiera non si chiude da sola')"),
+  mustNot: z.array(z.string()).default([]).describe("Things that must not happen (e.g. 'the door does not close by itself')"),
   transition: z
     .enum(["cut", "match_cut", "continuous", "time_jump"])
     .default("cut")
-    .describe("Ingresso dalla scena precedente. continuous = la camera prosegue: si concatena dall'ultimo frame"),
+    .describe("Entry from the previous scene. continuous = the camera keeps going: chain from the last frame"),
   screenDirection: z
     .enum(["left_to_right", "right_to_left", "toward_camera", "away_from_camera", "static"])
     .nullable()
     .default(null)
-    .describe("Direzione del movimento principale sullo schermo (regola dei 180 gradi)"),
+    .describe("Direction of the main movement on screen (180-degree rule)"),
   blocking: BlockingSchema.nullable()
     .default(null)
-    .describe("Posizioni in coordinate di schermo nel primo e nell'ultimo frame: obbligatorio con 2+ personaggi o un oggetto chiave"),
+    .describe("Positions in screen coordinates in the first and last frame: required with 2+ characters or a key object"),
   acting: z
     .string()
     .default("")
     .describe(
-      "Compito d'attore per chi reagisce o recita: direzione di scena, motivo, obiettivo, ostacolo, tattica con lo sguardo come azione. Niente aggettivi di emozione.",
+      "Acting task for whoever reacts or performs: stage direction, motive, goal, obstacle, tactic with the gaze as an action. No emotion adjectives.",
     ),
   useGeography: z
     .boolean()
     .default(true)
-    .describe("false se la scena è in un luogo diverso da quello descritto in geography (es. la villa in un film ambientato sulla strada): geografia e regole fisse non entrano nei suoi prompt"),
+    .describe("false if the scene is in a place different from the one described in geography (e.g. the villa in a film set on the road): geography and fixed rules do not enter its prompts"),
 });
 
 export const StoryboardSchema = z.object({
-  logline: z.string().default("").describe("Idea del video in una frase"),
+  logline: z.string().default("").describe("The idea of the video in one sentence"),
   scenes: z.array(SceneInputSchema).min(1).max(80),
 });
 

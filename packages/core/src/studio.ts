@@ -41,51 +41,51 @@ import type { StudioPaths } from "./config.js";
 export interface StudioDeps {
   repo: Repository;
   models: ModelRegistry;
-  /** Provider per nome (chiave = campo `provider` dei modelli). */
+  /** Providers by name (key = the `provider` field of the models). */
   providers: Record<string, MediaProvider>;
   paths: StudioPaths;
   fetchFile?: FileFetcher;
 }
 
 export interface GenerateOptions {
-  /** Alias del modello (vedi config/models.json). */
+  /** Model alias (see config/models.json). */
   model?: string;
-  /** Solo per i clip: bozza economica o versione finale. Ignorato se `model` è indicato. */
+  /** Clips only: cheap draft or final version. Ignored if `model` is given. */
   quality?: "draft" | "final";
-  /** Numero di varianti (keyframe). */
+  /** Number of variants (keyframe). */
   count?: number;
-  /** Voce (voiceover). */
+  /** Voiceover voice. */
   voice?: string;
-  /** Keyframe: altri asset di riferimento; con Seedance 2.5 R2V accetta immagini, video e audio. */
+  /** Keyframe: other reference assets; with Seedance 2.5 R2V it accepts images, videos and audio. */
   referenceAssetIds?: string[];
-  /** Clip: asset immagine di partenza, al posto del keyframe approvato. */
+  /** Clip: starting image asset, instead of the approved keyframe. */
   startAssetId?: string;
-  /** Clip: asset immagine dell'ultimo frame (solo modelli che lo accettano). */
+  /** Clip: image asset of the last frame (only models that accept it). */
   endAssetId?: string;
-  /** Clip: parte dall'ultimo frame della clip approvata della scena precedente (inquadratura continua). */
+  /** Clip: starts from the last frame of the previous scene's approved clip (continuous shot). */
   chainFromPrevious?: boolean;
   /**
-   * Permette esplicitamente di usare un'immagine di partenza senza QA passato.
-   * Da usare solo per prove o reference già verificate fuori dal sistema.
+    * Explicitly allows using a starting image without a passing QA check.
+    * Only for tests or references already verified outside the system.
    */
   allowUncheckedStart?: boolean;
   /**
-   * Clip: consente un modello che vede il prodotto solo nel primo frame anche se nella scena
-   * il prodotto cambia stato (preso, spostato, rivelato). Solo per prove esplicite.
+    * Clip: allows a model that sees the product only in the first frame even if the product changes
+    * state in the scene (taken, moved, revealed). Only for explicit tests.
    */
   allowNoProductReference?: boolean;
-  /** Tetto di spesa per questa chiamata. */
+  /** Spending cap for this call. */
   maxCostUsd?: number;
-  /** Consente di superare il budget del progetto o il tetto della scena. Richiede userApproval. */
+  /** Allows exceeding the project budget or the scene cap. Requires userApproval. */
   allowOverBudget?: boolean;
   /**
-   * Parole testuali dell'utente che autorizzano una deroga (superare il budget). Non si inventa:
-   * senza una frase dell'utente che lo chiede, l'operazione non si fa.
+    * The user's exact words authorizing a waiver (exceeding the budget). Never invented:
+    * without a sentence from the user asking for it, the operation is not carried out.
    */
   userApproval?: string;
 }
 
-/** Esito di un controllo di qualità (keyframe, clip o taglio). */
+/** Outcome of a quality check (keyframe, clip or cut). */
 export interface QaReport {
   batchId: string;
   target: ReviewTarget;
@@ -101,7 +101,7 @@ export interface QaReport {
     issues: Review["issues"];
     error: string | null;
   }[];
-  /** Foglio provini (clip) o fotogrammi affiancati (taglio), per il controllo a vista. */
+  /** Contact sheet (clip) or frames side by side (cut), for the visual check. */
   imagePath: string | null;
   notes: string[];
 }
@@ -127,16 +127,16 @@ interface Prepared {
   stage: Stage;
   kind: GenerationKind;
   prompt: string;
-  /** Asset da cui deriva il risultato (riferimento principale o immagine di partenza). */
+  /** Asset the result derives from (main reference or starting image). */
   parentAssetId: string | null;
-  /** Costruisce la richiesta definitiva (può caricare file: è asincrona). */
+  /** Builds the final request (may upload files: it is asynchronous). */
   buildRequest: () => Promise<GenerationRequest>;
   estimateRequest: GenerationRequest;
   referenceCount: number;
   warnings: string[];
 }
 
-const ASSET_DIR: Record<AssetKind, string> = { image: "immagini", audio: "audio", video: "video" };
+const ASSET_DIR: Record<AssetKind, string> = { image: "images", audio: "audio", video: "video" };
 
 const ASSET_KIND_FOR_STAGE: Record<Stage, AssetKind> = {
   keyframe: "image",
@@ -168,9 +168,9 @@ const STAGE_KIND: Record<Stage, GenerationKind> = {
 };
 
 /**
- * Livello applicativo: l'unico punto di ingresso alla logica del progetto.
- * Il server MCP e una futura interfaccia web sono solo adattatori sottili sopra questa classe.
- * Emette l'evento "generation" a ogni cambio di stato di una generazione.
+  * Application layer: the only entry point to the project logic.
+  * The MCP server and a future web interface are just thin adapters on top of this class.
+  * Emits the "generation" event on every state change of a generation.
  */
 export class Studio extends EventEmitter {
   readonly repo: Repository;
@@ -188,7 +188,7 @@ export class Studio extends EventEmitter {
     this.fetchFile = deps.fetchFile ?? defaultFetchFile;
   }
 
-  /** Crea uno Studio con database su disco. Il chiamante fornisce i provider. */
+  /** Creates a Studio with an on-disk database. The caller supplies the providers. */
   static open(paths: StudioPaths, providers: Record<string, MediaProvider>, fetchFile?: FileFetcher): Studio {
     return new Studio({
       repo: new Repository(openDb(paths.dbPath)),
@@ -202,8 +202,8 @@ export class Studio extends EventEmitter {
   // ───────────────────────── Elements ─────────────────────────
 
   /**
-   * Element di un progetto (projectId) o, senza projectId, della libreria: i modelli da copiare
-   * nei progetti. Ogni progetto ha le sue copie: modificarle non tocca gli altri progetti.
+    * Elements of a project (projectId) or, without projectId, of the library: the templates to copy
+    * into projects. Each project has its own copies: editing them does not touch the other projects.
    */
   listElements(kind?: ElementKind, projectId?: string): Element[] {
     if (projectId) this.requireProject(projectId);
@@ -226,18 +226,18 @@ export class Studio extends EventEmitter {
   upsertElement(input: ElementInput): Element {
     const handle = normalizeHandle(input.handle);
     if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(handle)) {
-      throw new StudioError("invalid_input", `Handle non valido: "${input.handle}". Usa minuscole, numeri e trattini (es. nuvi-grande).`);
+      throw new StudioError("invalid_input", `Invalid handle: "${input.handle}". Use lowercase letters, numbers and hyphens (e.g. nuvi-grande).`);
     }
     if (input.projectId) this.requireProject(input.projectId);
     return this.repo.upsertElement({ ...input, handle, projectId: input.projectId ?? null });
   }
 
-  /** Copia un element della libreria (o di un altro progetto) nel progetto indicato. */
+  /** Copies an element from the library (or from another project) into the given project. */
   copyElement(handle: string, toProjectId: string, fromProjectId?: string): Element {
     const h = normalizeHandle(handle);
     this.requireProject(toProjectId);
     if (this.repo.getElementByHandle(h, toProjectId)) {
-      throw new StudioError("invalid_input", `@${h} esiste già nel progetto: modificalo con upsert_element.`);
+      throw new StudioError("invalid_input", `@${h} already exists in the project: edit it with upsert_element.`);
     }
     const src = this.repo.getElementByHandle(h, fromProjectId ?? null);
     if (!src) throw this.unknownElementError(["@" + h], false, fromProjectId);
@@ -245,8 +245,8 @@ export class Studio extends EventEmitter {
   }
 
   /**
-   * Risolve una menzione nel progetto. Se il progetto non ha l'element ma la libreria sì, ne crea
-   * una copia nel progetto (da quel momento è del progetto).
+    * Resolves a mention in the project. If the project does not have the element but the library does, it creates
+    * a copy in the project (from then on it belongs to the project).
    */
   private lookupIn(projectId: string): (handle: string) => Element | null {
     return (handle: string) => {
@@ -257,7 +257,7 @@ export class Studio extends EventEmitter {
     };
   }
 
-  /** Importa gli elements da un file JSON (idempotente: aggiorna quelli già presenti). */
+  /** Imports the elements from a JSON file (idempotent: updates the ones already present). */
   async importElements(path = this.paths.seedElementsPath, projectId?: string): Promise<{ imported: number }> {
     if (projectId) this.requireProject(projectId);
     let raw: unknown;
@@ -266,7 +266,7 @@ export class Studio extends EventEmitter {
     } catch (e) {
       throw new StudioError("invalid_input", `Impossibile leggere ${path}: ${(e as Error).message}`);
     }
-    if (!Array.isArray(raw)) throw new StudioError("invalid_input", `${path} deve contenere un array di elements.`);
+    if (!Array.isArray(raw)) throw new StudioError("invalid_input", `${path} must contain an array of elements.`);
     let imported = 0;
     for (const item of raw as Array<Record<string, unknown>>) {
       this.upsertElement({
@@ -287,17 +287,18 @@ export class Studio extends EventEmitter {
     return { imported };
   }
 
-  /** Scarica in locale le immagini di riferimento, così non dipendono da servizi esterni. */
+  /** Downloads the reference images locally, so they do not depend on external services. */
   async cacheElementImages(): Promise<{ downloaded: number; skipped: number; failed: { handle: string; error: string }[] }> {
     let downloaded = 0;
     let skipped = 0;
     const failed: { handle: string; error: string }[] = [];
-    // Le copie di un element nei progetti condividono gli URL: ogni file si scarica una volta sola.
+    // Within a project, elements sharing a URL download the file only once.
     const byUrl = new Map<string, string>();
+    const key = (el: Element, url: string) => `${el.projectId ?? ""}|${url}`;
     for (const el of this.repo.listElements({})) {
       for (const img of el.images) {
         if (img.localPath && existsSync(join(this.paths.dataDir, img.localPath))) {
-          if (img.url) byUrl.set(img.url, img.localPath);
+          if (img.url) byUrl.set(key(el, img.url), img.localPath);
         }
       }
     }
@@ -308,16 +309,16 @@ export class Studio extends EventEmitter {
           continue;
         }
         if (!img.url) continue;
-        const known = byUrl.get(img.url);
+        const known = byUrl.get(key(el, img.url));
         if (known) {
           this.repo.setElementImageLocal(img.id, known);
           skipped++;
           continue;
         }
         try {
-          const dest = await downloadTo(this.fetchFile, img.url, join(this.paths.elementsDir, el.handle, `${img.position}-${img.role}`));
+          const dest = await downloadTo(this.fetchFile, img.url, join(this.elementImageDir(el), `${img.position}-${img.role}`));
           this.repo.setElementImageLocal(img.id, relative(this.paths.dataDir, dest));
-          byUrl.set(img.url, relative(this.paths.dataDir, dest));
+          byUrl.set(key(el, img.url), relative(this.paths.dataDir, dest));
           downloaded++;
         } catch (e) {
           failed.push({ handle: el.handle, error: (e as Error).message });
@@ -327,13 +328,13 @@ export class Studio extends EventEmitter {
     return { downloaded, skipped, failed };
   }
 
-  // ───────────────────────── Progetti e scaletta ─────────────────────────
+  // ───────────────────────── Projects and shot list ─────────────────────────
 
   createProject(input: { name: string; brief?: string; aspectRatio?: string; styleNote?: string; budgetUsd?: number | null; sceneBudgetUsd?: number | null }): Project {
     const project = this.repo.createProject(input);
-    // La cartella nasce subito, con le tre sottocartelle, così il progetto è visibile su disco.
+    // The folder is created right away, with its three subfolders, so the project is visible on disk.
     for (const kind of ["image", "audio", "video"] as const) mkdirSync(this.assetDir(project, kind), { recursive: true });
-    // Ogni progetto nasce con la sua bibbia: impostazioni sincronizzate e sezioni libere da compilare.
+    // Every project is born with its bible: synchronized settings and free sections to fill in.
     const created = this.requireProject(project.id);
     writeFileSync(this.biblePath(created), syncAutoBlock(defaultBible(created), renderAutoBlock(this.bibleAutoData(created.id))));
     return created;
@@ -345,30 +346,30 @@ export class Studio extends EventEmitter {
     opts: { userApproval?: string } = {},
   ): Project {
     const current = this.requireProject(id);
-    // Alzare (o togliere) un tetto di spesa lo decide l'utente, non chi genera.
+    // Raising (or removing) a spending cap is decided by the user, not by whoever generates.
     const raises = (next: number | null | undefined, now: number | null) =>
       next !== undefined && now !== null && (next === null || next > now);
-    if (raises(patch.budgetUsd, current.budgetUsd)) this.requireUserApproval("Alzare il budget del progetto", opts.userApproval);
-    if (raises(patch.sceneBudgetUsd, current.sceneBudgetUsd)) this.requireUserApproval("Alzare il tetto per scena", opts.userApproval);
+    if (raises(patch.budgetUsd, current.budgetUsd)) this.requireUserApproval("Raising the project budget", opts.userApproval);
+    if (raises(patch.sceneBudgetUsd, current.sceneBudgetUsd)) this.requireUserApproval("Raising the per-scene cap", opts.userApproval);
     return this.repo.updateProject(id, patch);
   }
 
-  /** Parole dell'utente che autorizzano una deroga; senza, l'operazione si ferma. */
+  /** The user's words authorizing a waiver; without them, the operation stops. */
   private requireUserApproval(what: string, userApproval?: string): string {
     const words = userApproval?.trim() ?? "";
     if (words.length < 2) {
       throw new StudioError(
         "user_approval_required",
-        `${what} lo decide l'utente: chiediglielo e riporta in userApproval le sue parole testuali. Non decidere al suo posto.`,
+        `${what} is the user's decision: ask them and pass their exact words in userApproval. Do not decide for them.`,
       );
     }
     return words;
   }
 
   /**
-   * Finché l'utente non ha approvato una clip di un modello in questo progetto, quel modello fa
-   * una prova alla volta: una sola variante, e niente nuove clip mentre una prova attende giudizio.
-   * Evita di lanciare 7 clip insieme su un modello mai provato (14/12/2026).
+    * Until the user has approved a clip from a model in this project, that model works
+    * one test at a time: a single variant, and no new clips while a test awaits judgement.
+    * This avoids launching 7 clips at once on a model that was never tried (2026-12-14).
    */
   private checkPilot(projectId: string, modelId: string, count: number): void {
     const scenes = this.repo.listScenes(projectId);
@@ -376,14 +377,14 @@ export class Studio extends EventEmitter {
     const clips = this.repo.listGenerations({ projectId, stage: "clip" }).filter((g) => g.modelId === modelId);
     if (clips.some((g) => g.assetId && approvedClipIds.has(g.assetId))) return;
     if (count > 1) {
-      throw new StudioError("pilot_required", `${modelId} non ha ancora una clip approvata in questo progetto: genera una sola prova (count 1) e falla vedere all'utente.`);
+      throw new StudioError("pilot_required", `${modelId} has no approved clip in this project yet: generate a single test (count 1) and show it to the user.`);
     }
     const pending = clips.filter((g) => g.status === "running" || (g.status === "succeeded" && g.assetId && this.repo.getAsset(g.assetId)));
     if (pending.length) {
       throw new StudioError(
         "pilot_required",
-        `${modelId} non ha ancora una clip approvata in questo progetto e c'è già una prova in attesa (${pending.map((g) => g.id.slice(0, 8)).join(", ")}). ` +
-          `Falla controllare e approvare all'utente, oppure cancellala se è sbagliata, prima di lanciarne altre.`,
+        `${modelId} has no approved clip in this project yet and a test is already waiting (${pending.map((g) => g.id.slice(0, 8)).join(", ")}). ` +
+          `Have the user check and approve it, or delete it if it is wrong, before launching others.`,
       );
     }
   }
@@ -412,9 +413,9 @@ export class Studio extends EventEmitter {
     };
   }
 
-  // ───────────────────────── Bibbia di progetto ─────────────────────────
+  // ───────────────────────── Project bible ─────────────────────────
 
-  /** Restituisce la bibbia del progetto (la crea se manca) dopo aver riallineato il blocco automatico. */
+  /** Returns the project bible (creates it if missing) after realigning the automatic block. */
   async getBible(projectId: string): Promise<{ path: string; sections: string[]; markdown: string }> {
     const project = this.requireProject(projectId);
     const path = this.biblePath(project);
@@ -426,8 +427,8 @@ export class Studio extends EventEmitter {
   }
 
   /**
-   * Aggiorna la bibbia. Con `section` scrive solo quella sezione (replace o append, la crea se manca);
-   * senza `section` sostituisce o estende l'intero documento. Il blocco automatico viene sempre rigenerato.
+    * Updates the bible. With `section` it writes only that section (replace or append, creates it if missing);
+    * without `section` it replaces or extends the whole document. The automatic block is always regenerated.
    */
   async updateBible(
     projectId: string,
@@ -443,18 +444,18 @@ export class Studio extends EventEmitter {
     return { path, sections: listSections(md), section: input.section ? getSection(md, input.section) : null };
   }
 
-  /** Valida e salva la scaletta, sostituendo le scene esistenti. Verifica che ogni @handle esista. */
+  /** Validates and saves the shot list, replacing the existing scenes. Checks that every @handle exists. */
   saveStoryboard(projectId: string, storyboard: unknown): ProjectSummary {
     const project = this.requireProject(projectId);
     const parsed = StoryboardSchema.safeParse(storyboard);
     if (!parsed.success) {
-      throw new StudioError("invalid_input", `Scaletta non valida: ${parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
+      throw new StudioError("invalid_input", `Invalid shot list: ${parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
     }
     const sb = parsed.data;
     const problems: string[] = [];
     sb.scenes.forEach((s, i) => {
       const { unknown } = resolveMentions(sceneTexts(s), this.lookupIn(projectId));
-      if (unknown.length) problems.push(`scena ${i + 1} ("${s.title}"): ${unknown.map((u) => "@" + u).join(", ")}`);
+      if (unknown.length) problems.push(`scene ${i + 1} ("${s.title}"): ${unknown.map((u) => "@" + u).join(", ")}`);
     });
     if (problems.length) throw this.unknownElementError(problems, true, projectId);
     this.repo.replaceScenes(projectId, sb.scenes);
@@ -470,8 +471,8 @@ export class Studio extends EventEmitter {
   }
 
   /**
-   * Revisione di regia della scaletta: cosa manca, cosa rischia di venire male, cosa non torna
-   * tra le scene, più lo stato di continuità iniziale e finale di ogni inquadratura.
+    * Direction review of the shot list: what is missing, what risks coming out badly, what does not add up
+    * between scenes, plus the initial and final continuity state of every shot.
    */
   reviewStoryboard(projectId: string): { issues: DirectionIssue[]; states: (ShotState & { scene: number; title: string })[] } {
     const project = this.requireProject(projectId);
@@ -480,7 +481,7 @@ export class Studio extends EventEmitter {
     return { ...result, issues: [...result.issues, ...this.rulesReview(project, scenes)] };
   }
 
-  /** Regole di casa (config/rules.json), lette una volta. */
+  /** House rules (config/rules.json), read once. */
   houseRules(): HouseRule[] {
     if (!this.houseRulesCache) this.houseRulesCache = loadHouseRules(this.paths.rulesConfigPath ?? join(this.paths.rootDir, "config", "rules.json"));
     return this.houseRulesCache;
@@ -488,8 +489,8 @@ export class Studio extends EventEmitter {
   private houseRulesCache: HouseRule[] | null = null;
 
   /**
-   * Tutte le regole che valgono per un progetto: di casa, degli element citati, del progetto.
-   * Con sceneId: i controlli obbligatori che il giudice farà su quella scena.
+    * All the rules that apply to a project: house rules, those of the mentioned elements, those of the project.
+    * With sceneId: the mandatory checks the judge will run on that scene.
    */
   listRules(
     projectId: string,
@@ -505,11 +506,11 @@ export class Studio extends EventEmitter {
     };
     if (!opts.sceneId) return out;
     const scene = scenes.find((s) => s.id === opts.sceneId);
-    if (!scene) throw new StudioError("not_found", `Scena non trovata: ${opts.sceneId}`);
+    if (!scene) throw new StudioError("not_found", `Scene not found: ${opts.sceneId}`);
     return { ...out, checks: checkRules(this.houseRules(), this.onLocation(project, scene), scene, this.sceneElements(scene), opts.target ?? "keyframe") };
   }
 
-  /** Controlli sulle regole: progetto senza regole fisse, element ricorrenti senza regole o con una sola vista. */
+  /** Rule checks: project without fixed rules, recurring elements without rules or with a single view. */
   private rulesReview(project: Project, scenes: Scene[]): DirectionIssue[] {
     const issues: DirectionIssue[] = [];
     if (scenes.length >= 3 && !project.invariants.length) {
@@ -517,8 +518,8 @@ export class Studio extends EventEmitter {
         scene: null,
         severity: "warning",
         code: "no_invariants",
-        message: "Il progetto non ha regole fisse: niente impedisce che lato di guida, corsia o orientamento cambino tra le scene.",
-        suggestion: "update_project con invariants: frasi in inglese verificabili a vista (lato del volante, corsia e lato della sosta, verso del muso, lato della tracolla).",
+        message: "The project has no fixed rules: nothing prevents the driving side, lane or orientation from changing between scenes.",
+        suggestion: "update_project with invariants: sentences that can be checked by eye (steering wheel side, lane and parking side, direction of the nose, side of the strap).",
       });
     }
     const uses = new Map<string, { el: Element; scenes: number[] }>();
@@ -534,8 +535,8 @@ export class Studio extends EventEmitter {
           scene: null,
           severity: "warning",
           code: "element_without_rules",
-          message: `@${el.handle} compare in ${at.length} scene (${at.join(", ")}) senza regole fisse.`,
-          suggestion: `upsert_element con rules: i dettagli che non devono mai cambiare (per un'auto il lato del volante, per una borsa il lato della tracolla e il motivo).`,
+          message: `@${el.handle} appears in ${at.length} scenes (${at.join(", ")}) without fixed rules.`,
+          suggestion: `upsert_element with rules: the details that must never change (for a car the steering wheel side, for a bag the strap side and the pattern).`,
         });
       }
       if (el.kind === "prop" && el.images.length < 2) {
@@ -543,8 +544,8 @@ export class Studio extends EventEmitter {
           scene: null,
           severity: "warning",
           code: "single_view_reference",
-          message: `@${el.handle} ha una sola immagine di riferimento ed è usato in ${at.length} scene: il modello può specchiarlo o inventare il lato che non vede.`,
-          suggestion: "Aggiungi viste dai lati che le scene inquadrano (laterale, tre quarti posteriore, dall'alto) con add_asset_to_element.",
+          message: `@${el.handle} has a single reference image and is used in ${at.length} scenes: the model may mirror it or invent the side it cannot see.`,
+          suggestion: "Add views from the sides the scenes frame (side, rear three-quarter, from above) with add_asset_to_element.",
         });
       }
     }
@@ -563,25 +564,25 @@ export class Studio extends EventEmitter {
     );
   }
 
-  /** Il progetto visto da una scena: senza geografia né regole fisse se la scena è in un altro luogo. */
+  /** The project as seen from a scene: without geography or fixed rules if the scene is in another place. */
   private onLocation(project: Project, scene: Scene): Project {
     return scene.useGeography === false ? { ...project, geography: "", invariants: [] } : project;
   }
 
-  /** Element citati nei testi di una scena. */
+  /** Elements mentioned in the texts of a scene. */
   private sceneElements(scene: Scene): Element[] {
     return resolveMentions(sceneTexts(scene), this.lookupIn(scene.projectId)).elements;
   }
 
   /**
-   * Animatic economico: un'unica immagine a griglia con le scene in ordine (una vignetta per scena),
-   * personaggi e location bloccati dalle immagini di riferimento degli element. Da approvare prima dei keyframe.
+    * Cheap animatic: a single grid image with the scenes in order (one panel per scene),
+    * characters and location locked by the reference images of the elements. To approve before the keyframes.
    */
   async storyboardGrid(projectId: string, opts: { sceneIds?: string[]; model?: string; maxCostUsd?: number } = {}): Promise<Generation[]> {
     const project = this.requireProject(projectId);
     const all = this.repo.listScenes(projectId);
     const scenes = opts.sceneIds?.length ? all.filter((s) => opts.sceneIds!.includes(s.id)) : all;
-    if (!scenes.length) throw new StudioError("invalid_input", "Nessuna scena da mettere nella griglia.");
+    if (!scenes.length) throw new StudioError("invalid_input", "No scenes to put in the grid.");
     const cols = scenes.length <= 4 ? 2 : scenes.length <= 9 ? 3 : 4;
     const rows = Math.ceil(scenes.length / cols);
     const elements = [...new Map(scenes.flatMap((s) => this.sceneElements(s)).map((e) => [e.handle, e])).values()];
@@ -617,20 +618,20 @@ export class Studio extends EventEmitter {
     return this.toEstimate(prepared, Math.max(1, opts.count ?? 1));
   }
 
-  /** Invia la richiesta al provider e restituisce subito le generazioni "in corso". */
+  /** Sends the request to the provider and immediately returns the generations "in progress". */
   async generate(sceneId: string, stage: Stage, opts: GenerateOptions = {}): Promise<Generation[]> {
     if (stage === "clip" && opts.chainFromPrevious && !opts.startAssetId) {
-      // Ultimo frame della clip precedente come primo frame di questa: la camera prosegue senza salti.
+      // Last frame of the previous clip as the first frame of this one: the camera keeps going without jumps.
       const prev = this.previousScene(this.requireScene(sceneId));
       if (this.models.config.qa.clip.length) {
         const qa = this.qaStatus(prev.approvedClipId!);
         if (qa.verdict === "fail") {
-          throw new StudioError("qa_failed", `La clip precedente "${prev.title}" è stata bocciata dal controllo di qualità: correggila prima di concatenare la scena successiva.`);
+          throw new StudioError("qa_failed", `The previous clip "${prev.title}" was rejected by the quality check: fix it before chaining the next scene.`);
         }
         if ((qa.verdict === "none" || qa.verdict === "pending") && !opts.allowUncheckedStart) {
           throw new StudioError(
             "qa_required",
-            `La clip precedente "${prev.title}" non ha un controllo QA passato: esegui analyze prima di usare chainFromPrevious, oppure usa allowUncheckedStart per una prova esplicita.`,
+            `The previous clip "${prev.title}" has no passing QA check: run analyze before using chainFromPrevious, or use allowUncheckedStart for an explicit test.`,
           );
         }
       }
@@ -643,14 +644,14 @@ export class Studio extends EventEmitter {
     if (opts.maxCostUsd !== undefined && estimate.totalUsd > opts.maxCostUsd) {
       throw new StudioError(
         "budget_exceeded",
-        `Costo stimato ${fmt(estimate.totalUsd)} oltre il tetto per questa chiamata (${fmt(opts.maxCostUsd)}). Nessuna richiesta inviata.`,
+        `Estimated cost ${fmt(estimate.totalUsd)} exceeds the cap for this call (${fmt(opts.maxCostUsd)}). No request sent.`,
       );
     }
-    if (opts.allowOverBudget) this.requireUserApproval("Superare il budget", opts.userApproval);
+    if (opts.allowOverBudget) this.requireUserApproval("Exceeding the budget", opts.userApproval);
     if (prepared.project.budgetUsd !== null && !opts.allowOverBudget && estimate.spentUsd + estimate.totalUsd > prepared.project.budgetUsd) {
       throw new StudioError(
         "budget_exceeded",
-        `Budget del progetto superato: speso ${fmt(estimate.spentUsd)} + stima ${fmt(estimate.totalUsd)} > budget ${fmt(prepared.project.budgetUsd)}. Nessuna richiesta inviata. Solo l'utente può alzare il budget.`,
+        `Project budget exceeded: spent ${fmt(estimate.spentUsd)} + estimate ${fmt(estimate.totalUsd)} > budget ${fmt(prepared.project.budgetUsd)}. No request sent. Only the user can raise the budget.`,
       );
     }
     const sceneCap = prepared.project.sceneBudgetUsd;
@@ -659,8 +660,8 @@ export class Studio extends EventEmitter {
       if (sceneSpent + estimate.totalUsd > sceneCap) {
         throw new StudioError(
           "scene_budget_exceeded",
-          `La scena "${prepared.scene.title}" ha già speso ${fmt(sceneSpent)} su un tetto di ${fmt(sceneCap)} (stima ${fmt(estimate.totalUsd)}). ` +
-            `Non rigenerare: ripensa l'inquadratura (dividi l'azione in inquadrature più brevi, cambia modello o punto di vista) e chiedi all'utente se alzare il tetto.`,
+          `Scene "${prepared.scene.title}" has already spent ${fmt(sceneSpent)} against a cap of ${fmt(sceneCap)} (estimate ${fmt(estimate.totalUsd)}). ` +
+            `Do not regenerate: rethink the shot (split the action into shorter shots, change model or point of view) and ask the user whether to raise the cap.`,
         );
       }
     }
@@ -691,9 +692,9 @@ export class Studio extends EventEmitter {
   }
 
   /**
-   * Immagine libera, fuori dalla scaletta: ritocchi mirati di un asset (passato come primo riferimento)
-   * o immagini di riferimento per gli elements. Il prompt va al modello così com'è: niente descrizioni
-   * degli element né nota di stile, salvo includeStyle. Gli elementHandles aggiungono solo le loro immagini.
+    * Free image, outside the shot list: targeted retouching of an asset (passed as the first reference)
+    * or reference images for the elements. The prompt goes to the model as is: no element descriptions
+    * and no style note, unless includeStyle. The elementHandles add only their images.
    */
   async generateImage(
     projectId: string,
@@ -714,9 +715,9 @@ export class Studio extends EventEmitter {
   ): Promise<Generation[]> {
     const project = this.requireProject(projectId);
     const scene = input.sceneId ? this.requireScene(input.sceneId) : null;
-    if (scene && scene.projectId !== project.id) throw new StudioError("invalid_input", `La scena ${scene.id} appartiene a un altro progetto.`);
+    if (scene && scene.projectId !== project.id) throw new StudioError("invalid_input", `Scene ${scene.id} belongs to another project.`);
     const model = this.models.get(input.model ?? this.models.config.defaults.keyframe);
-    if (model.kind !== "image") throw new StudioError("model_error", `Il modello "${model.id}" non produce immagini.`);
+    if (model.kind !== "image") throw new StudioError("model_error", `Model "${model.id}" does not produce images.`);
     const provider = this.providerFor(model);
     const refAssets = (input.referenceAssetIds ?? []).map((id) => this.requireAssetIn(project.id, id, "image"));
     const elements = (input.elementHandles ?? []).map((h) => {
@@ -726,10 +727,10 @@ export class Studio extends EventEmitter {
     });
     const canRef = Boolean(model.input.referenceImages);
     if ((refAssets.length || elements.length) && !canRef) {
-      throw new StudioError("model_error", `Il modello ${model.id} non accetta immagini di riferimento.`);
+      throw new StudioError("model_error", `Model ${model.id} does not accept reference images.`);
     }
     const max = model.maxReferenceImages ?? 4;
-    if (refAssets.length > max) throw new StudioError("invalid_input", `Troppi asset di riferimento: massimo ${max} per ${model.id}.`);
+    if (refAssets.length > max) throw new StudioError("invalid_input", `Too many reference assets: at most ${max} for ${model.id}.`);
     const picks = canRef ? pickReferences(elements, max - refAssets.length) : [];
     const labels = [
       ...refAssets.map((a) => a.name + (a.description ? ` (${a.description})` : "")),
@@ -746,11 +747,11 @@ export class Studio extends EventEmitter {
     const totalUsd = Math.round(unitCostUsd * count * 10000) / 10000;
     const spentUsd = this.repo.spentUsd(project.id);
     if (input.maxCostUsd !== undefined && totalUsd > input.maxCostUsd) {
-      throw new StudioError("budget_exceeded", `Costo stimato ${fmt(totalUsd)} oltre il tetto per questa chiamata (${fmt(input.maxCostUsd)}). Nessuna richiesta inviata.`);
+      throw new StudioError("budget_exceeded", `Estimated cost ${fmt(totalUsd)} exceeds the cap for this call (${fmt(input.maxCostUsd)}). No request sent.`);
     }
-    if (input.allowOverBudget) this.requireUserApproval("Superare il budget", input.userApproval);
+    if (input.allowOverBudget) this.requireUserApproval("Exceeding the budget", input.userApproval);
     if (project.budgetUsd !== null && !input.allowOverBudget && spentUsd + totalUsd > project.budgetUsd) {
-      throw new StudioError("budget_exceeded", `Budget del progetto superato: speso ${fmt(spentUsd)} + stima ${fmt(totalUsd)} > budget ${fmt(project.budgetUsd)}. Nessuna richiesta inviata.`);
+      throw new StudioError("budget_exceeded", `Project budget exceeded: spent ${fmt(spentUsd)} + estimate ${fmt(totalUsd)} > budget ${fmt(project.budgetUsd)}. No request sent.`);
     }
 
     const referenceImageUrls = [
@@ -785,7 +786,7 @@ export class Studio extends EventEmitter {
     return out;
   }
 
-  /** Interroga il provider per le generazioni in corso e salva i risultati in locale. */
+  /** Polls the provider for the generations in progress and saves the results locally. */
   async refresh(filter: { ids?: string[]; projectId?: string; sceneId?: string } = {}): Promise<Generation[]> {
     const candidates = this.repo.listGenerations(filter);
     const result: Generation[] = [];
@@ -797,7 +798,7 @@ export class Studio extends EventEmitter {
     return result;
   }
 
-  /** Come refresh, ma attende (con interrogazioni periodiche) fino a `timeoutS` secondi. */
+  /** Like refresh, but waits (polling periodically) for up to `timeoutS` seconds. */
   async waitFor(ids: string[], timeoutS = 15, intervalMs = 2000): Promise<Generation[]> {
     const deadline = Date.now() + timeoutS * 1000;
     let gens = await this.refresh({ ids });
@@ -813,8 +814,8 @@ export class Studio extends EventEmitter {
   }
 
   /**
-   * Sceglie l'asset di una scena per una fase. Accetta l'id di un asset (generato o caricato)
-   * oppure quello di una generazione riuscita. Una clip parte dal keyframe approvato.
+    * Picks the asset of a scene for a stage. Accepts the id of an asset (generated or uploaded)
+    * or that of a successful generation. A clip starts from the approved keyframe.
    */
   approve(sceneId: string, stage: Stage, id: string, opts: { overrideReason?: string; userApproval?: string } = {}): Scene {
     const scene = this.requireScene(sceneId);
@@ -822,31 +823,31 @@ export class Studio extends EventEmitter {
     if (!asset) {
       const gen = this.repo.getGeneration(id);
       if (gen) {
-        if (gen.sceneId !== scene.id) throw new StudioError("invalid_input", `La generazione ${id} non appartiene alla scena ${sceneId}.`);
-        if (gen.status !== "succeeded") throw new StudioError("invalid_input", `La generazione ${id} non è ancora completata (stato: ${gen.status}).`);
+        if (gen.sceneId !== scene.id) throw new StudioError("invalid_input", `Generation ${id} does not belong to scene ${sceneId}.`);
+        if (gen.status !== "succeeded") throw new StudioError("invalid_input", `Generation ${id} is not complete yet (status: ${gen.status}).`);
         asset = this.repo.getAssetByGeneration(gen.id);
       }
     }
-    if (!asset) throw new StudioError("not_found", `Asset o generazione non trovati: ${id}`);
-    if (asset.projectId !== scene.projectId) throw new StudioError("invalid_input", `L'asset "${asset.name}" appartiene a un altro progetto.`);
+    if (!asset) throw new StudioError("not_found", `Asset or generation not found: ${id}`);
+    if (asset.projectId !== scene.projectId) throw new StudioError("invalid_input", `Asset "${asset.name}" belongs to another project.`);
     const expected = ASSET_KIND_FOR_STAGE[stage];
     if (asset.kind !== expected) {
-      throw new StudioError("invalid_input", `L'asset "${asset.name}" è di tipo ${asset.kind}, ma la fase "${stage}" richiede ${expected}.`);
+      throw new StudioError("invalid_input", `Asset "${asset.name}" is of type ${asset.kind}, but stage "${stage}" requires ${expected}.`);
     }
     if (stage === "keyframe" || stage === "clip") {
-      // Un asset bocciato dal controllo di qualità non passa, salvo deroga motivata dell'utente.
+      // An asset rejected by the quality check does not pass, unless the user gives a justified waiver.
       const qa = this.qaStatus(asset.id);
       if ((qa.verdict === "fail" || qa.verdict === "pending") && !opts.overrideReason?.trim()) {
         const lines = qa.issues.slice(0, 6).map((i) => `- [${i.judgeId}, ${i.severity}] ${i.description}`);
         throw new StudioError(
           "qa_failed",
           qa.verdict === "pending"
-            ? `Il controllo di qualità di "${asset.name}" è ancora in corso: attendi l'esito (check_qa) prima di approvare.`
-            : `Il controllo di qualità ha bocciato "${asset.name}":\n${lines.join("\n")}\nRigenera, oppure approva con overrideReason se l'utente accetta il difetto.`,
+            ? `The quality check of "${asset.name}" is still running: wait for the result (check_qa) before approving.`
+            : `The quality check rejected "${asset.name}":\n${lines.join("\n")}\nRegenerate, or approve with overrideReason if the user accepts the defect.`,
         );
       }
       if (opts.overrideReason?.trim() && qa.verdict !== "pass") {
-        const words = this.requireUserApproval("Approvare in deroga ai giudici", opts.userApproval);
+        const words = this.requireUserApproval("Approving against the judges' verdict", opts.userApproval);
         this.repo.insertReview({
           projectId: scene.projectId,
           sceneId: scene.id,
@@ -864,16 +865,16 @@ export class Studio extends EventEmitter {
     return this.requireScene(sceneId);
   }
 
-  // ───────────────────────── Controlli di qualità ─────────────────────────
+  // ───────────────────────── Quality checks ─────────────────────────
 
   /**
-   * Lancia i giudici su un keyframe (immagine) o una clip (video), con l'intento preso dalla scaletta.
-   * Attende fino a `waitSeconds` (default 40); se non bastano, l'esito si legge con checkQa.
+    * Launches the judges on a keyframe (image) or a clip (video), with the intent taken from the shot list.
+    * Waits up to `waitSeconds` (default 40); if that is not enough, the result is read with checkQa.
    */
   async analyze(input: { assetId: string; sceneId?: string; judges?: string[]; waitSeconds?: number; contactSheet?: boolean }): Promise<QaReport> {
     const asset = this.resolveAsset(input.assetId);
     const target: ReviewTarget | null = asset.kind === "image" ? "keyframe" : asset.kind === "video" ? "clip" : null;
-    if (!target) throw new StudioError("invalid_input", `Il controllo vale per immagini e video, non per ${asset.kind}.`);
+    if (!target) throw new StudioError("invalid_input", `The check applies to images and videos, not to ${asset.kind}.`);
     const scene = this.sceneForAsset(asset, input.sceneId);
     const project = this.requireProject(asset.projectId);
     const judges = this.judgesFor(target, input.judges);
@@ -884,18 +885,18 @@ export class Studio extends EventEmitter {
     const sheet =
       target === "clip" && input.contactSheet !== false
         ? this.contactSheetFor(project, scene, asset).catch((e) => {
-            notes.push(`Foglio provini non creato: ${(e as Error).message}`);
+            notes.push(`Contact sheet not created: ${(e as Error).message}`);
             return null;
           })
         : Promise.resolve(null);
 
     for (const judge of judges) {
       if (judge.media !== asset.kind) {
-        notes.push(`Giudice ${judge.id} saltato: valuta ${judge.media}, non ${asset.kind}.`);
+        notes.push(`Judge ${judge.id} skipped: it judges ${judge.media}, not ${asset.kind}.`);
         continue;
       }
       const provider = this.providerForJudge(judge);
-      // I giudici di immagini ricevono anche le immagini dei prodotti, per confrontarli davvero.
+      // Image judges also receive the product images, to really compare them.
       const refs =
         judge.media === "image" && judge.input.mediaMode === "array"
           ? this.sceneElements(scene)
@@ -920,13 +921,13 @@ export class Studio extends EventEmitter {
   }
 
   /**
-   * Controlla un taglio: ultimo frame della clip approvata della scena precedente contro il primo
-   * frame della clip approvata di questa scena. Serve ffmpeg.
+    * Checks a cut: the last frame of the approved clip of the previous scene against the first
+    * frame of the approved clip of this scene. Requires ffmpeg.
    */
   async checkCut(input: { sceneId: string; judges?: string[]; waitSeconds?: number }): Promise<QaReport> {
     const scene = this.requireScene(input.sceneId);
     const prev = this.previousScene(scene);
-    if (!scene.approvedClipId) throw new StudioError("invalid_input", `La scena "${scene.title}" non ha una clip approvata.`);
+    if (!scene.approvedClipId) throw new StudioError("invalid_input", `Scene "${scene.title}" has no approved clip.`);
     const project = this.requireProject(scene.projectId);
     const clipA = this.requireAsset(prev.approvedClipId!);
     const clipB = this.requireAsset(scene.approvedClipId);
@@ -942,7 +943,7 @@ export class Studio extends EventEmitter {
     const notes: string[] = [];
     for (const judge of judges) {
       if (judge.media !== "image") {
-        notes.push(`Giudice ${judge.id} saltato: per i tagli servono giudici di immagini.`);
+        notes.push(`Judge ${judge.id} skipped: cuts need image judges.`);
         continue;
       }
       const provider = this.providerForJudge(judge);
@@ -959,20 +960,20 @@ export class Studio extends EventEmitter {
     return this.qaReport(batchId, pair, notes);
   }
 
-  /** Aggiorna i controlli in corso e restituisce l'esito di un gruppo (batchId) o dell'ultimo controllo di un asset. */
+  /** Updates the running checks and returns the outcome of a group (batchId) or of the latest check of an asset. */
   async checkQa(input: { batchId?: string; assetId?: string; waitSeconds?: number }): Promise<QaReport> {
     let batchId = input.batchId;
     if (!batchId) {
       if (!input.assetId) throw new StudioError("invalid_input", "Indica batchId o assetId.");
       const asset = this.resolveAsset(input.assetId);
       batchId = this.repo.listReviews({ assetId: asset.id }).find((r) => r.judgeId !== "override")?.batchId;
-      if (!batchId) throw new StudioError("not_found", `Nessun controllo di qualità per "${asset.name}": lancia analyze.`);
+      if (!batchId) throw new StudioError("not_found", `No quality check for "${asset.name}": run analyze.`);
     }
     await this.waitReviews(batchId, input.waitSeconds ?? 0);
     return this.qaReport(batchId, null, []);
   }
 
-  /** Esito dell'ultimo controllo di un asset (keyframe o clip), tenendo conto delle deroghe. */
+  /** Result of the latest check of an asset (keyframe or clip), taking waivers into account. */
   qaStatus(assetId: string): QaStatus {
     const reviews = this.repo.listReviews({ assetId }).filter((r) => r.target !== "cut");
     const latestJudged = reviews.find((r) => r.judgeId !== "override");
@@ -988,10 +989,10 @@ export class Studio extends EventEmitter {
     return { assetId, verdict: combineVerdicts(batch), batchId: latestJudged.batchId, issues, overrideReason: null };
   }
 
-  /** Estrae un fotogramma da una clip e lo salva come asset immagine (es. l'ultimo, per concatenare). */
+  /** Extracts a frame from a clip and saves it as an image asset (e.g. the last one, to chain clips). */
   async extractFrame(assetId: string, at: "first" | "last" | number = "last"): Promise<Asset> {
     const video = this.resolveAsset(assetId);
-    if (video.kind !== "video") throw new StudioError("invalid_input", `"${video.name}" non è un video.`);
+    if (video.kind !== "video") throw new StudioError("invalid_input", `"${video.name}" is not a video.`);
     const ffmpeg = await requireFfmpeg();
     const project = this.requireProject(video.projectId);
     const dir = this.assetDir(project, "image");
@@ -1024,15 +1025,15 @@ export class Studio extends EventEmitter {
     return this.requireAsset(id);
   }
 
-  /** Aggiunge al progetto un file locale o un URL. Il file viene copiato nella cartella del progetto. */
+  /** Adds a local file or a URL to the project. The file is copied into the project folder. */
   async importAsset(input: {
     projectId: string;
-    /** Percorso di un file sul computer (anche con ~) oppure un URL http(s). */
+    /** Path of a file on the computer (also with ~) or an http(s) URL. */
     source: string;
     name?: string;
     description?: string;
     tags?: string[];
-    /** Se omesso, si ricava dal tipo del file. */
+    /** If omitted, it is derived from the file type. */
     kind?: AssetKind;
   }): Promise<Asset> {
     const project = this.requireProject(input.projectId);
@@ -1056,16 +1057,16 @@ export class Studio extends EventEmitter {
       try {
         st = await stat(src);
       } catch {
-        throw new StudioError("not_found", `File non trovato: ${src}`);
+        throw new StudioError("not_found", `File not found: ${src}`);
       }
-      if (!st.isFile()) throw new StudioError("invalid_input", `${src} non è un file.`);
+      if (!st.isFile()) throw new StudioError("invalid_input", `${src} is not a file.`);
       ext = extname(src).toLowerCase() || ".bin";
       mime = mimeFor(`x${ext}`);
       defaultName = basename(src, extname(src));
     }
     const kind = input.kind ?? kindFromMime(mime);
     if (!kind) {
-      throw new StudioError("invalid_input", `Non riesco a capire se il file è un'immagine, un audio o un video (${mime}). Indica il tipo con il campo kind.`);
+      throw new StudioError("invalid_input", `Cannot tell whether the file is an image, audio or video (${mime}). Give the type with the kind field.`);
     }
     const name = input.name?.trim() || defaultName;
     const dir = this.assetDir(project, kind);
@@ -1088,10 +1089,10 @@ export class Studio extends EventEmitter {
     return asset;
   }
 
-  /** Cambia nome, descrizione o tag. Se il nome cambia, anche il file prende il nuovo nome. */
+  /** Changes name, description or tags. If the name changes, the file is renamed too. */
   async updateAsset(id: string, patch: { name?: string; description?: string; tags?: string[] }): Promise<Asset> {
     const before = this.requireAsset(id);
-    if (patch.name !== undefined && !patch.name.trim()) throw new StudioError("invalid_input", "Il nome non può essere vuoto.");
+    if (patch.name !== undefined && !patch.name.trim()) throw new StudioError("invalid_input", "The name cannot be empty.");
     const name = patch.name?.trim();
     let asset = this.repo.updateAsset(id, {
       ...(name !== undefined ? { name } : {}),
@@ -1103,7 +1104,7 @@ export class Studio extends EventEmitter {
     return asset;
   }
 
-  /** Allinea il nome del file al nome dell'asset. Non fa nulla se il file manca o il nome è già giusto. */
+  /** Aligns the file name with the asset name. Does nothing if the file is missing or the name is already right. */
   private async renameAssetFile(asset: Asset): Promise<Asset> {
     if (!asset.localPath) return asset;
     const abs = isAbsolute(asset.localPath) ? asset.localPath : join(this.paths.dataDir, asset.localPath);
@@ -1124,8 +1125,8 @@ export class Studio extends EventEmitter {
   }
 
   /**
-   * Toglie l'asset dal progetto e dalle approvazioni delle scene. Il file caricato viene rimosso;
-   * quello generato resta, perché appartiene alla generazione (storico dei costi).
+    * Removes the asset from the project and from the scene approvals. The uploaded file is deleted;
+    * the generated one stays, because it belongs to the generation (cost history).
    */
   async deleteAsset(id: string): Promise<{ deleted: true; removedFile: boolean }> {
     const asset = this.requireAsset(id);
@@ -1138,57 +1139,58 @@ export class Studio extends EventEmitter {
     return { deleted: true, removedFile };
   }
 
-  /** Element proprietario dell'immagine, verificando che sia quello indicato dall'handle. */
+  /** Element that owns the image, checking that it is the one given by the handle. */
   private elementOfImage(handle: string, imageId: string): Element {
     const h = normalizeHandle(handle);
     const element = this.repo.getElementByImage(imageId);
     if (!element || element.handle !== h) {
-      throw new StudioError("not_found", `L'immagine ${imageId} non appartiene a @${h}.`);
+      throw new StudioError("not_found", `Image ${imageId} does not belong to @${h}.`);
     }
     return element;
   }
 
-  /** Toglie un'immagine di riferimento da un element (es. una vista sbagliata che confonde il modello). */
+  /** Removes a reference image from an element (e.g. a wrong view that confuses the model). */
   removeElementImage(handle: string, imageId: string): Element {
     const element = this.elementOfImage(handle, imageId);
     this.repo.deleteElementImage(imageId);
     return this.repo.getElementById(element.id)!;
   }
 
-  /** Aggiorna il ruolo semantico di una reference senza sostituire il file. */
+  /** Updates the semantic role of a reference without replacing the file. */
   updateElementImageRole(handle: string, imageId: string, role: ElementImage["role"]): Element {
     const element = this.elementOfImage(handle, imageId);
     this.repo.updateElementImageRole(element.id, imageId, role);
     return this.repo.getElementById(element.id)!;
   }
 
-  /** Usa un'immagine del progetto come riferimento dell'element di quel progetto. Il file viene copiato. */
+  /** Uses a project image as the reference of that project's element. The file is copied. */
   async addAssetToElement(handle: string, assetId: string, role: ElementImage["role"] = "extra"): Promise<Element> {
     const asset = this.requireAsset(assetId);
     const h = normalizeHandle(handle);
     const element = this.lookupIn(asset.projectId)(h);
     if (!element) throw this.unknownElementError(["@" + h], false, asset.projectId);
-    if (asset.kind !== "image") throw new StudioError("invalid_input", `L'asset "${asset.name}" è di tipo ${asset.kind}: per un element serve un'immagine.`);
+    if (asset.kind !== "image") throw new StudioError("invalid_input", `Asset "${asset.name}" is of type ${asset.kind}: an element needs an image.`);
     let localPath: string | null = null;
     if (asset.localPath && existsSync(join(this.paths.dataDir, asset.localPath))) {
-      const dest = join(this.paths.elementsDir, element.handle, `asset-${randomUUID()}${extname(asset.localPath) || ".png"}`);
-      await mkdir(join(this.paths.elementsDir, element.handle), { recursive: true });
+      const dir = this.elementImageDir(element);
+      const dest = join(dir, `asset-${randomUUID()}${extname(asset.localPath) || ".png"}`);
+      await mkdir(dir, { recursive: true });
       await copyFile(join(this.paths.dataDir, asset.localPath), dest);
       localPath = relative(this.paths.dataDir, dest);
     }
     if (!localPath && !asset.url && !asset.hostedUrl) {
-      throw new StudioError("invalid_input", `L'asset "${asset.name}" non ha ancora un file: attendi la fine della generazione.`);
+      throw new StudioError("invalid_input", `Asset "${asset.name}" has no file yet: wait for the generation to finish.`);
     }
     this.repo.addElementImage(element.id, { url: asset.url, localPath, hostedUrl: asset.hostedUrl, role, assetId: asset.id });
     return this.repo.getElementById(element.id)!;
   }
 
-  /** Copia il progetto in una cartella autonoma: scene con gli asset approvati, storyboard.md e project.json. */
+  /** Copies the project into a self-contained folder: scenes with the approved assets, storyboard.md and project.json. */
   exportProject(projectId: string, opts: ExportOptions = {}): Promise<ExportResult> {
     return exportProject(this, projectId, opts);
   }
 
-  /** Percorso assoluto e tipo MIME del file di un asset. */
+  /** Absolute path and MIME type of an asset's file. */
   getAssetMedia(assetId: string): { asset: Asset; absPath: string | null; mimeType: string | null } {
     const asset = this.requireAsset(assetId);
     if (!asset.localPath) return { asset, absPath: null, mimeType: null };
@@ -1196,10 +1198,10 @@ export class Studio extends EventEmitter {
     return { asset, absPath, mimeType: asset.mime ?? mimeFor(absPath) };
   }
 
-  /** Percorso assoluto e tipo MIME del file di una generazione completata. */
+  /** Absolute path and MIME type of the file of a completed generation. */
   getMedia(generationId: string): { generation: Generation; absPath: string | null; mimeType: string | null } {
     const generation = this.repo.getGeneration(generationId);
-    if (!generation) throw new StudioError("not_found", `Generazione non trovata: ${generationId}`);
+    if (!generation) throw new StudioError("not_found", `Generation not found: ${generationId}`);
     if (!generation.outputPath) return { generation, absPath: null, mimeType: null };
     const absPath = isAbsolute(generation.outputPath) ? generation.outputPath : join(this.paths.dataDir, generation.outputPath);
     return { generation, absPath, mimeType: mimeFor(absPath) };
@@ -1223,7 +1225,7 @@ export class Studio extends EventEmitter {
             : defaults.sfx);
     const model = this.models.get(modelId);
     if (model.kind !== kind) {
-      throw new StudioError("model_error", `Il modello "${model.id}" produce ${model.kind}, ma la fase "${stage}" richiede ${kind}.`);
+      throw new StudioError("model_error", `Model "${model.id}" produces ${model.kind}, but stage "${stage}" requires ${kind}.`);
     }
     const provider = this.providerFor(model);
     const warnings: string[] = [];
@@ -1237,18 +1239,18 @@ export class Studio extends EventEmitter {
       const max = model.maxReferenceImages ?? 4;
       const canRef = Boolean(model.input.referenceImages);
       const refAssets = (opts.referenceAssetIds ?? []).map((id) => this.requireAssetIn(project.id, id, "image"));
-      if (refAssets.length && !canRef) warnings.push(`Il modello ${model.id} non accetta immagini di riferimento: gli asset indicati sono ignorati.`);
+      if (refAssets.length && !canRef) warnings.push(`Model ${model.id} does not accept reference images: the given assets are ignored.`);
       const usedAssets = canRef ? refAssets.slice(0, max) : [];
       if (canRef && refAssets.length > usedAssets.length) {
-        warnings.push(`Asset di riferimento oltre il limite del modello (${max}): ne uso ${usedAssets.length}.`);
+        warnings.push(`Reference assets beyond the model limit (${max}): using ${usedAssets.length}.`);
       }
       const picks = canRef ? pickReferences(elements, max - usedAssets.length, referenceRolesForScene(scene)) : [];
       const total = elements.reduce((n, e) => n + e.images.length, 0);
       if (canRef && total > picks.length) {
-        warnings.push(`Alcune immagini di riferimento non sono state inviate (limite del modello: ${max}).`);
+        warnings.push(`Some reference images were not sent (model limit: ${max}).`);
       }
       const withoutImages = elements.filter((e) => e.images.length === 0).map((e) => e.name);
-      if (withoutImages.length) warnings.push(`Element senza immagine di riferimento: ${withoutImages.join(", ")}.`);
+      if (withoutImages.length) warnings.push(`Elements without a reference image: ${withoutImages.join(", ")}.`);
       const { prompt, dropped } = fitSections(
         sections,
         (t) =>
@@ -1258,7 +1260,7 @@ export class Studio extends EventEmitter {
           }),
         model.maxPromptChars,
       );
-      if (dropped.length) warnings.push(`Prompt troppo lungo per ${model.id}: tolte le sezioni ${dropped.join(", ")}.`);
+      if (dropped.length) warnings.push(`Prompt too long for ${model.id}: sections dropped: ${dropped.join(", ")}.`);
       return {
         scene, project, model, stage, kind, prompt, warnings,
         referenceCount: picks.length + usedAssets.length,
@@ -1283,48 +1285,48 @@ export class Studio extends EventEmitter {
       if (opts.startAssetId) {
         startAsset = this.requireAssetIn(project.id, opts.startAssetId, "image");
       } else if (chainPending) {
-        // L'ultimo frame della clip precedente viene estratto al momento dell'invio.
+        // The last frame of the previous clip is extracted at submission time.
         const prev = this.previousScene(scene);
-        warnings.push(`Parto dall'ultimo frame della clip approvata della scena ${prev.position}.`);
+        warnings.push(`Starting from the last frame of the approved clip of scene ${prev.position}.`);
       } else if (scene.approvedKeyframeId) {
         startAsset = this.repo.getAsset(scene.approvedKeyframeId);
         fromKeyframe = true;
       } else {
-        // Non scegliere automaticamente l'ultimo keyframe riuscito: potrebbe essere
-        // una variante non controllata o appartenere a una versione precedente dello shot.
+        // Do not automatically pick the latest successful keyframe: it could be
+        // an unchecked variant or belong to an earlier version of the shot.
         throw new StudioError(
           "invalid_input",
-          `La scena "${scene.title}" non ha un keyframe approvato: controlla e approvalo prima della clip, oppure indica startAssetId esplicitamente.`,
+          `Scene "${scene.title}" has no approved keyframe: check and approve it before the clip, or give startAssetId explicitly.`,
         );
       }
       if (!startAsset && !chainPending) {
-        throw new StudioError("invalid_input", `La scena "${scene.title}" non ha un keyframe: generalo e approvalo (o indica startAssetId) prima di creare la clip.`);
+        throw new StudioError("invalid_input", `Scene "${scene.title}" has no keyframe: generate and approve it (or give startAssetId) before creating the clip.`);
       }
       if (startAsset && this.models.config.qa.keyframe.length) {
-        // Una clip costa molto più di un controllo: non si parte da un'immagine
-        // bocciata, pendente o mai controllata senza un opt-in esplicito.
+        // A clip costs far more than a check: do not start from an image that is
+        // rejected, pending or never checked without an explicit opt-in.
         const qa = this.qaStatus(startAsset.id);
         if (qa.verdict === "fail") {
-          throw new StudioError("qa_failed", `Il keyframe "${startAsset.name}" è stato bocciato dal controllo di qualità: rigeneralo o approvalo con una deroga prima di spendere per la clip.`);
+          throw new StudioError("qa_failed", `Keyframe "${startAsset.name}" was rejected by the quality check: regenerate it or approve it with a waiver before spending on the clip.`);
         }
         if ((qa.verdict === "none" || qa.verdict === "pending") && !opts.allowUncheckedStart) {
           throw new StudioError(
             "qa_required",
-            `Il keyframe "${startAsset.name}" non ha un controllo QA passato: esegui analyze e approvalo, oppure usa allowUncheckedStart solo per una prova esplicita.`,
+            `Keyframe "${startAsset.name}" has no passing QA check: run analyze and approve it, or use allowUncheckedStart only for an explicit test.`,
           );
         }
         if (opts.allowUncheckedStart && qa.verdict !== "pass" && qa.verdict !== "overridden") {
-          warnings.push(`Parto da "${startAsset.name}" senza QA passato per esplicita richiesta (allowUncheckedStart).`);
+          warnings.push(`Starting from "${startAsset.name}" without a passing QA check, by explicit request (allowUncheckedStart).`);
         }
       }
       let endAsset: Asset | null = null;
       if (opts.endAssetId) {
-        if (!model.input.endImage) throw new StudioError("model_error", `Il modello ${model.id} non accetta un frame finale: scegline uno con endImage in config/models.json.`);
+        if (!model.input.endImage) throw new StudioError("model_error", `Model ${model.id} does not accept an end frame: pick one with endImage in config/models.json.`);
         endAsset = this.requireAssetIn(project.id, opts.endAssetId, "image");
       }
       const start = startAsset;
-      // Gli element della clip sono quelli citati nei testi della scena; le loro regole sono già
-      // state verificate sul keyframe e non entrano nel prompt video (vedi clipSections).
+      // The elements of the clip are those mentioned in the scene texts; their rules were already
+      // checked on the keyframe and do not go into the video prompt (see clipSections).
       const elements = this.sceneElements(scene);
       const referenceMode = Boolean(model.input.referenceImages && !model.input.startImage);
       const extraReferenceAssets = referenceMode
@@ -1334,15 +1336,15 @@ export class Studio extends EventEmitter {
       const extraVideoAssets = extraReferenceAssets.filter((asset) => asset.kind === "video");
       const extraAudioAssets = extraReferenceAssets.filter((asset) => asset.kind === "audio");
       const label = (n: number) => model.referenceLabel.replace("{n}", String(n));
-      // Al massimo due viste per element: troppe immagini (es. tre foto della borsa, una appesa per un
-      // solo manico) confondono il modello più di quanto aiutino.
+      // At most two views per element: too many images (e.g. three photos of the bag, one hanging by a
+      // single handle) confuse the model more than they help.
       const maxPicks = Math.max(0, Math.min((model.maxReferenceImages ?? 30) - 1 - extraImageAssets.length, elements.length * 2));
       const referencePicks = referenceMode ? pickReferences(elements, maxPicks, referenceRolesForScene(scene)) : [];
       const labelsByElement = new Map<string, string[]>();
       referencePicks.forEach((pick, index) => {
         labelsByElement.set(pick.element.id, [...(labelsByElement.get(pick.element.id) ?? []), label(index + 2)]);
       });
-      // Modelli con soggetti propri (es. Kling): gli element citati con immagini diventano @Element1, @Element2...
+      // Models with their own subjects (e.g. Kling): the mentioned elements with images become @Element1, @Element2...
       const spec = model.input.elements;
       const subjects = spec ? elements.filter((e) => e.images.length).slice(0, spec.maxElements) : [];
       const mentionLabel = referenceMode && referencePicks.length
@@ -1353,17 +1355,17 @@ export class Studio extends EventEmitter {
             return n >= 0 ? `${el.name} (${spec.mention.replace("{n}", String(n + 1))})` : el.name;
           }
         : undefined;
-      // Un prodotto che nella scena viene preso, spostato o rivelato deve arrivare al modello come
-      // riferimento (o come ultimo frame): altrimenti il modello lo vede solo nel primo frame,
-      // spesso parziale, e ne inventa il resto (S7: borsa diversa appena sollevata dal sedile).
-      // Contano solo i cambi veri (da uno stato a un altro), non lo stato dichiarato per la prima volta.
+      // A product that is taken, moved or revealed in the scene must reach the model as a
+      // reference (or as the last frame): otherwise the model only sees it in the first frame,
+      // often partially, and invents the rest (S7: a different bag just lifted from the seat).
+      // Only real changes count (from one state to another), not the state declared for the first time.
       const props = elements.filter((e) => e.kind === "prop" && e.images.length);
       const propSeen = (e: Element) =>
         (referenceMode && referencePicks.some((p) => p.element.id === e.id)) || subjects.some((s) => s.id === e.id);
       const blind = props.filter((e) => !propSeen(e));
       const realChanges = this.sceneState(scene).changes.filter((c) => c.from !== null);
-      // Un prodotto cambia stato se la scena lo cita (@handle) nell'azione o nella fine, oppure se
-      // un cambio di continuità lo nomina. Gli altri prodotti in campo restano come nel primo frame.
+      // A product changes state if the scene mentions it (@handle) in the action or the end, or if
+      // a continuity change names it. The other products in frame stay as in the first frame.
       const handled = (e: Element) => extractMentions([scene.motionPrompt, scene.actionEnd].join("\n")).includes(e.handle);
       const named = (e: Element) =>
         realChanges.some((c) => [c.key, c.from ?? "", c.to].some((t) => t.toLowerCase().includes(e.handle)));
@@ -1371,9 +1373,9 @@ export class Studio extends EventEmitter {
       if (changing.length && !endAsset && !opts.allowNoProductReference) {
         throw new StudioError(
           "reference_required",
-          `In "${scene.title}" ${changing.map((e) => "@" + e.handle).join(", ")} cambia stato, ma ${model.id} lo vede solo nel primo frame e ne inventerà il resto. ` +
-            `Passa endAssetId con un ultimo frame in cui il prodotto è corretto, oppure dividi l'azione in inquadrature più brevi. ` +
-            `Un modello a riferimenti (reference-to-video) non blocca il primo frame: usalo solo su scelta esplicita dell'utente.`,
+          `In "${scene.title}" ${changing.map((e) => "@" + e.handle).join(", ")} changes state, but ${model.id} only sees it in the first frame and will invent the rest. ` +
+            `Pass endAssetId with a last frame in which the product is correct, or split the action into shorter shots. ` +
+            `A reference model (reference-to-video) does not lock the first frame: use it only if the user explicitly chooses it.`,
         );
       }
       const anchor = referenceMode
@@ -1393,14 +1395,14 @@ export class Studio extends EventEmitter {
       const limit = Math.min(model.maxPromptChars ?? CLIP_PROMPT_MAX, CLIP_PROMPT_MAX);
       const { prompt, dropped } = fitSections(
         sections,
-        // Niente nota di stile: lo stile è già nel primo frame, e quei caratteri servono all'azione.
+        // No style note: the style is already in the first frame, and those characters are needed for the action.
         (t) => renderPrompt({ text: t, elements, includeNotes: false, mentionLabel }),
         limit,
       );
-      if (dropped.length) warnings.push(`Prompt troppo lungo per ${model.id}: tolte le sezioni ${dropped.join(", ")}.`);
+      if (dropped.length) warnings.push(`Prompt too long for ${model.id}: sections dropped: ${dropped.join(", ")}.`);
       const effective = resolveDuration(model, scene.durationS);
       if (effective !== undefined && Math.abs(effective - scene.durationS) > 0.01) {
-        warnings.push(`Durata scena ${scene.durationS}s, il modello produrrà ${effective}s.`);
+        warnings.push(`Scene duration ${scene.durationS}s, the model will produce ${effective}s.`);
       }
       return {
         scene, project, model, stage, kind, prompt, warnings,
@@ -1408,7 +1410,7 @@ export class Studio extends EventEmitter {
         parentAssetId: start?.id ?? null,
         estimateRequest: { prompt, durationS: scene.durationS },
         buildRequest: async () => {
-          if (!start) throw new StudioError("invalid_input", "Manca l'immagine di partenza della clip.");
+          if (!start) throw new StudioError("invalid_input", "The starting image of the clip is missing.");
           const maxRefs = spec?.maxReferences ?? 3;
           if (referenceMode) {
             const referenceImageUrls = [
@@ -1451,19 +1453,19 @@ export class Studio extends EventEmitter {
     }
 
     if (stage === "voiceover") {
-      if (!scene.voiceover.trim()) throw new StudioError("invalid_input", `La scena "${scene.title}" non ha testo di voiceover.`);
+      if (!scene.voiceover.trim()) throw new StudioError("invalid_input", `Scene "${scene.title}" has no voiceover text.`);
       const { elements } = resolveMentions([scene.visualPrompt], this.lookupIn(project.id));
       const voice = opts.voice ?? elements.find((e) => e.voiceId)?.voiceId ?? defaults.voice;
       const req: GenerationRequest = { text: scene.voiceover, voice };
       return { scene, project, model, stage, kind, prompt: scene.voiceover, warnings, referenceCount: 0, parentAssetId: null, estimateRequest: req, buildRequest: async () => req };
     }
 
-    if (!scene.sfx.trim()) throw new StudioError("invalid_input", `La scena "${scene.title}" non ha una descrizione degli effetti sonori.`);
+    if (!scene.sfx.trim()) throw new StudioError("invalid_input", `Scene "${scene.title}" has no sound effects description.`);
     const req: GenerationRequest = { text: scene.sfx, durationS: scene.durationS };
     return { scene, project, model, stage, kind, prompt: scene.sfx, warnings, referenceCount: 0, parentAssetId: null, estimateRequest: req, buildRequest: async () => req };
   }
 
-  /** Modello della clip: indicato a mano > routing per tipo di inquadratura > default. */
+  /** Clip model: given by hand > routing by shot type > default. */
   private clipModelId(scene: Scene, quality: "draft" | "final"): string {
     const r = this.models.config.routing;
     const d = this.models.config.defaults;
@@ -1473,19 +1475,19 @@ export class Studio extends EventEmitter {
   private previousScene(scene: Scene): Scene {
     const scenes = this.repo.listScenes(scene.projectId);
     const prev = scenes.find((s) => s.position === scene.position - 1);
-    if (!prev) throw new StudioError("invalid_input", `La scena "${scene.title}" è la prima: non c'è una scena precedente.`);
-    if (!prev.approvedClipId) throw new StudioError("invalid_input", `La scena precedente ("${prev.title}") non ha una clip approvata.`);
+    if (!prev) throw new StudioError("invalid_input", `Scene "${scene.title}" is the first: there is no previous scene.`);
+    if (!prev.approvedClipId) throw new StudioError("invalid_input", `The previous scene ("${prev.title}") has no approved clip.`);
     return prev;
   }
 
-  /** Stato di continuità iniziale e finale di una scena (eredita dalle precedenti). */
+  /** Initial and final continuity state of a scene (inherits from the previous ones). */
   private sceneState(scene: Scene): ShotState {
     const scenes = this.repo.listScenes(scene.projectId);
     const states = shotStates(scenes);
     return states[scenes.findIndex((s) => s.id === scene.id)] ?? { start: {}, end: { ...scene.continuity }, changes: [] };
   }
 
-  /** Invia una variante; se fallisce dopo che altre sono partite, lo dice indicando quelle in corso. */
+  /** Sends a variant; if it fails after others were sent, it says so and lists the ones in progress. */
   private async submitOrPartial(submit: () => Promise<{ requestId: string }>, sent: Generation[], count: number): Promise<string> {
     try {
       return (await submit()).requestId;
@@ -1493,7 +1495,7 @@ export class Studio extends EventEmitter {
       if (!sent.length) throw e;
       throw new StudioError(
         "partial_submit",
-        `Inviate ${sent.length} varianti su ${count}, poi il provider ha rifiutato la successiva: ${(e as Error).message}\nGenerazioni già in corso (e a pagamento), da controllare con check_generations: ${sent.map((g) => g.id).join(", ")}.`,
+        `Sent ${sent.length} of ${count} variants, then the provider rejected the next one: ${(e as Error).message}\nGenerations already in progress (and billed), to check with check_generations: ${sent.map((g) => g.id).join(", ")}.`,
       );
     }
   }
@@ -1505,14 +1507,14 @@ export class Studio extends EventEmitter {
     const gen = this.repo.getGeneration(id);
     const fromGen = gen ? this.repo.getAssetByGeneration(gen.id) : null;
     if (fromGen) return fromGen;
-    throw new StudioError("not_found", gen ? `La generazione ${id} non ha ancora un asset (stato: ${gen.status}).` : `Asset o generazione non trovati: ${id}`);
+    throw new StudioError("not_found", gen ? `Generation ${id} has no asset yet (status: ${gen.status}).` : `Asset or generation not found: ${id}`);
   }
 
-  /** Scena a cui appartiene un asset: indicata, dalla generazione, dalle approvazioni o dall'asset di origine. */
+  /** Scene an asset belongs to: given, from the generation, from the approvals or from the source asset. */
   private sceneForAsset(asset: Asset, sceneId?: string): Scene {
     if (sceneId) {
       const s = this.requireScene(sceneId);
-      if (s.projectId !== asset.projectId) throw new StudioError("invalid_input", `La scena ${sceneId} appartiene a un altro progetto.`);
+      if (s.projectId !== asset.projectId) throw new StudioError("invalid_input", `Scene ${sceneId} belongs to another project.`);
       return s;
     }
     const fromGen = asset.generationId ? this.repo.getGeneration(asset.generationId)?.sceneId : null;
@@ -1524,18 +1526,18 @@ export class Studio extends EventEmitter {
       const parent = this.repo.getAsset(asset.parentAssetId);
       if (parent) return this.sceneForAsset(parent);
     }
-    throw new StudioError("invalid_input", `Non so a quale scena appartiene "${asset.name}": indica sceneId.`);
+    throw new StudioError("invalid_input", `Cannot tell which scene "${asset.name}" belongs to: give sceneId.`);
   }
 
   private judgesFor(target: ReviewTarget, ids?: string[]): JudgeConfig[] {
     const list = ids?.length ? ids : this.models.config.qa[target];
-    if (!list.length) throw new StudioError("model_error", `Nessun giudice configurato per "${target}": aggiungili in config/models.json (judges e qa).`);
+    if (!list.length) throw new StudioError("model_error", `No judge configured for "${target}": add them in config/models.json (judges and qa).`);
     return list.map((id) => this.models.judge(id));
   }
 
   private providerForJudge(judge: JudgeConfig): MediaProvider {
     const p = this.providers[judge.provider];
-    if (!p) throw new StudioError("model_error", `Nessun provider "${judge.provider}" configurato per il giudice ${judge.id}.`);
+    if (!p) throw new StudioError("model_error", `No provider "${judge.provider}" configured for judge ${judge.id}.`);
     return p;
   }
 
@@ -1575,20 +1577,20 @@ export class Studio extends EventEmitter {
   }
 
   private absPath(asset: Asset): string {
-    if (!asset.localPath) throw new StudioError("invalid_input", `L'asset "${asset.name}" non ha un file locale (attendi la fine del download).`);
+    if (!asset.localPath) throw new StudioError("invalid_input", `Asset "${asset.name}" has no local file (wait for the download to finish).`);
     const abs = isAbsolute(asset.localPath) ? asset.localPath : join(this.paths.dataDir, asset.localPath);
-    if (!existsSync(abs)) throw new StudioError("not_found", `File mancante per "${asset.name}": ${abs}`);
+    if (!existsSync(abs)) throw new StudioError("not_found", `File missing for "${asset.name}": ${abs}`);
     return abs;
   }
 
   private async contactSheetFor(project: Project, scene: Scene, asset: Asset): Promise<string | null> {
     if (!asset.localPath) return null;
     const ffmpeg = await requireFfmpeg();
-    const out = join(this.qaDir(project), `s${scene.position}-${slugify(asset.name) || asset.id}-provini.jpg`);
+    const out = join(this.qaDir(project), `s${scene.position}-${slugify(asset.name) || asset.id}-contact-sheet.jpg`);
     return (await contactSheet(ffmpeg, this.absPath(asset), out)).path;
   }
 
-  /** Interroga i giudici in corso e salva gli esiti. */
+  /** Polls the running judges and saves the outcomes. */
   private async refreshReviews(batchId: string): Promise<Review[]> {
     const reviews = this.repo.listReviews({ batchId });
     for (const r of reviews) {
@@ -1596,7 +1598,7 @@ export class Studio extends EventEmitter {
       const judge = this.models.listJudges().find((j) => j.id === r.judgeId);
       const provider = judge ? this.providers[judge.provider] : undefined;
       if (!judge || !provider) {
-        this.repo.updateReview(r.id, { status: "failed", error: `Giudice ${r.judgeId} non più configurato.`, costUsd: 0 });
+        this.repo.updateReview(r.id, { status: "failed", error: `Judge ${r.judgeId} is no longer configured.`, costUsd: 0 });
         continue;
       }
       const poll = await provider.pollRaw(r.endpoint, r.requestId);
@@ -1608,13 +1610,14 @@ export class Studio extends EventEmitter {
       const out = getPath(poll.data, judge.output.textPath);
       const text = typeof out === "string" ? out : JSON.stringify(out ?? poll.data);
       const parsed = parseJudgeOutput(text);
-      const realCost = judge.output.costPath ? getPath(poll.data, judge.output.costPath) : undefined;
+      const rawCost = judge.output.costPath ? getPath(poll.data, judge.output.costPath) : undefined;
+      const realCost = typeof rawCost === "string" && rawCost.trim() !== "" ? Number(rawCost) : rawCost;
       this.repo.updateReview(r.id, {
         status: "done",
         verdict: parsed.verdict,
         issues: parsed.issues,
         raw: text,
-        ...(typeof realCost === "number" ? { costUsd: Math.round(realCost * 10000) / 10000 } : {}),
+        ...(typeof realCost === "number" && Number.isFinite(realCost) ? { costUsd: Math.round(realCost * 10000) / 10000 } : {}),
       });
     }
     return this.repo.listReviews({ batchId });
@@ -1633,9 +1636,9 @@ export class Studio extends EventEmitter {
   private qaReport(batchId: string, imagePath: string | null, notes: string[]): QaReport {
     const reviews = this.repo.listReviews({ batchId }).reverse();
     const first = reviews[0];
-    if (!first) throw new StudioError("not_found", `Controllo non trovato: ${batchId}`);
+    if (!first) throw new StudioError("not_found", `Check not found: ${batchId}`);
     const verdict = combineVerdicts(reviews);
-    if (verdict === "pending") notes.push("Alcuni giudici non hanno ancora risposto: rileggi l'esito con check_qa.");
+    if (verdict === "pending") notes.push("Some judges have not answered yet: read the outcome again with check_qa.");
     return {
       batchId,
       target: first.target,
@@ -1669,7 +1672,7 @@ export class Studio extends EventEmitter {
   private async refreshOne(gen: Generation): Promise<Generation> {
     const model = this.models.get(gen.modelId);
     const provider = this.providerFor(model);
-    if (!gen.requestId) return this.fail(gen, "Generazione senza identificativo di richiesta.");
+    if (!gen.requestId) return this.fail(gen, "Generation without a request identifier.");
     const poll = await provider.poll(model, gen.requestId);
     if (poll.state === "running") return gen;
     if (poll.state === "failed") return this.fail(gen, poll.error);
@@ -1689,8 +1692,8 @@ export class Studio extends EventEmitter {
       this.emit("generation", updated);
       return updated;
     } catch (e) {
-      // La generazione è riuscita (e costa): conserviamo l'URL e riproviamo al prossimo refresh.
-      return this.repo.updateGeneration(gen.id, { error: `Download locale non riuscito: ${(e as Error).message}` });
+      // The generation succeeded (and is billed): keep the URL and retry at the next refresh.
+      return this.repo.updateGeneration(gen.id, { error: `Local download failed: ${(e as Error).message}` });
     }
   }
 
@@ -1700,43 +1703,43 @@ export class Studio extends EventEmitter {
     return updated;
   }
 
-  /** URL utilizzabile dal provider per un'immagine di un element (carica il file locale se serve). */
+  /** URL usable by the provider for an element image (uploads the local file if needed). */
   private async hostedElementImage(provider: MediaProvider, imageId: string): Promise<string> {
     const owner = this.repo.getElementByImage(imageId);
     for (const el of owner ? [owner] : []) {
       const img = el.images.find((i) => i.id === imageId);
       if (!img) continue;
-      if (img.hostedUrl) return img.hostedUrl;
+      if (img.hostedUrl && !provider.inlineUploads) return img.hostedUrl;
       if (img.localPath) {
         const abs = join(this.paths.dataDir, img.localPath);
         if (existsSync(abs)) {
           const url = await provider.upload(abs);
-          this.repo.setElementImageHosted(img.id, url);
+          if (!provider.inlineUploads) this.repo.setElementImageHosted(img.id, url);
           return url;
         }
       }
       if (img.url) return img.url;
-      throw new StudioError("not_found", `L'immagine ${imageId} di @${el.handle} non ha né URL né file locale.`);
+      throw new StudioError("not_found", `Image ${imageId} of @${el.handle} has neither a URL nor a local file.`);
     }
-    throw new StudioError("not_found", `Immagine element non trovata: ${imageId}`);
+    throw new StudioError("not_found", `Element image not found: ${imageId}`);
   }
 
-  /** URL utilizzabile dal provider per un asset (carica il file locale se serve e ricorda l'URL). */
+  /** URL usable by the provider for an asset (uploads the local file if needed and remembers the URL). */
   private async hostedAsset(provider: MediaProvider, asset: Asset): Promise<string> {
-    if (asset.hostedUrl) return asset.hostedUrl;
+    if (asset.hostedUrl && !provider.inlineUploads) return asset.hostedUrl;
     if (asset.localPath) {
       const abs = isAbsolute(asset.localPath) ? asset.localPath : join(this.paths.dataDir, asset.localPath);
       if (existsSync(abs)) {
         const url = await provider.upload(abs);
-        this.repo.updateAsset(asset.id, { hostedUrl: url });
+        if (!provider.inlineUploads) this.repo.updateAsset(asset.id, { hostedUrl: url });
         return url;
       }
     }
     if (asset.url) return asset.url;
-    throw new StudioError("invalid_input", `L'asset "${asset.name}" non ha ancora un file utilizzabile.`);
+    throw new StudioError("invalid_input", `Asset "${asset.name}" has no usable file yet.`);
   }
 
-  /** Crea (una volta sola) l'asset di una generazione riuscita. */
+  /** Creates (only once) the asset of a successful generation. */
   private ensureAsset(gen: Generation): Asset {
     const existing = this.repo.getAssetByGeneration(gen.id);
     if (existing) return existing;
@@ -1749,7 +1752,7 @@ export class Studio extends EventEmitter {
       name:
         typeof gen.params.assetName === "string" && gen.params.assetName
           ? gen.params.assetName
-          : `${scene ? `S${scene.position} ` : ""}${gen.params.freeform ? "immagine" : gen.stage} ${n}`,
+          : `${scene ? `S${scene.position} ` : ""}${gen.params.freeform ? "image" : gen.stage} ${n}`,
       description: "",
       tags: [gen.stage],
       source: "generated",
@@ -1762,11 +1765,17 @@ export class Studio extends EventEmitter {
     return asset;
   }
 
-  /** Nome della cartella del progetto in data/progetti/: nome leggibile, assegnato una volta sola. */
+  /** Folder of an element's images: <project>/elements/<handle>, or library/elements/<handle> for library elements. */
+  private elementImageDir(el: Element): string {
+    const project = el.projectId ? this.repo.getProject(el.projectId) : null;
+    return project ? join(this.paths.projectsDir, this.projectFolder(project), "elements", el.handle) : join(this.paths.elementsDir, el.handle);
+  }
+
+  /** Name of the project folder in data/projects/: readable name, assigned only once. */
   private projectFolder(project: Project): string {
     if (project.folder) return project.folder;
     const taken = new Set(this.repo.listProjects().map((p) => p.folder).filter((f): f is string => Boolean(f)));
-    const base = slugify(project.name) || "progetto";
+    const base = slugify(project.name) || "project";
     let folder = base;
     for (let i = 2; taken.has(folder); i++) folder = `${base}-${i}`;
     this.repo.setProjectFolder(project.id, folder);
@@ -1802,61 +1811,61 @@ export class Studio extends EventEmitter {
 
   private requireAsset(id: string): Asset {
     const a = this.repo.getAsset(id);
-    if (!a) throw new StudioError("not_found", `Asset non trovato: ${id}`);
+    if (!a) throw new StudioError("not_found", `Asset not found: ${id}`);
     return a;
   }
 
   private requireAssetIn(projectId: string, id: string, kind: AssetKind): Asset {
     const a = this.requireAsset(id);
-    if (a.projectId !== projectId) throw new StudioError("invalid_input", `L'asset "${a.name}" appartiene a un altro progetto.`);
-    if (a.kind !== kind) throw new StudioError("invalid_input", `L'asset "${a.name}" è di tipo ${a.kind}, serve ${kind}.`);
+    if (a.projectId !== projectId) throw new StudioError("invalid_input", `Asset "${a.name}" belongs to another project.`);
+    if (a.kind !== kind) throw new StudioError("invalid_input", `Asset "${a.name}" is of type ${a.kind}, ${kind} is required.`);
     return a;
   }
 
   private requireProjectAsset(projectId: string, id: string): Asset {
     const a = this.requireAsset(id);
-    if (a.projectId !== projectId) throw new StudioError("invalid_input", `L'asset "${a.name}" appartiene a un altro progetto.`);
+    if (a.projectId !== projectId) throw new StudioError("invalid_input", `Asset "${a.name}" belongs to another project.`);
     return a;
   }
 
   private providerFor(model: ModelConfig): MediaProvider {
     const p = this.providers[model.provider];
-    if (!p) throw new StudioError("model_error", `Nessun provider "${model.provider}" configurato per il modello ${model.id}.`);
+    if (!p) throw new StudioError("model_error", `No provider "${model.provider}" configured for model ${model.id}.`);
     return p;
   }
 
   private requireProject(id: string): Project {
     const p = this.repo.getProject(id);
-    if (!p) throw new StudioError("not_found", `Progetto non trovato: ${id}`);
+    if (!p) throw new StudioError("not_found", `Project not found: ${id}`);
     return p;
   }
 
   private requireScene(id: string): Scene {
     const s = this.repo.getScene(id);
-    if (!s) throw new StudioError("not_found", `Scena non trovata: ${id}`);
+    if (!s) throw new StudioError("not_found", `Scene not found: ${id}`);
     return s;
   }
 
   private unknownElementError(items: string[], perScene = false, projectId?: string): StudioError {
     const own = projectId ? this.repo.listElements({ projectId }).map((e) => "@" + e.handle) : [];
     const library = this.repo.listElements({ projectId: null }).map((e) => "@" + e.handle);
-    const what = perScene ? `Element inesistenti nella scaletta:\n- ${items.join("\n- ")}` : `Element inesistenti: ${items.join(", ")}`;
+    const what = perScene ? `Elements that do not exist in the shot list:\n- ${items.join("\n- ")}` : `Elements that do not exist: ${items.join(", ")}`;
     const lines = [what];
-    if (projectId) lines.push(`Element del progetto: ${own.join(", ") || "(nessuno)"}`);
-    lines.push(`In libreria (si copiano nel progetto al primo uso, o con copy_element): ${library.join(", ") || "(nessuno)"}`);
-    lines.push("Crea l'element nel progetto con upsert_element (projectId) o copialo da un altro progetto con copy_element.");
+    if (projectId) lines.push(`Project elements: ${own.join(", ") || "(none)"}`);
+    lines.push(`In the library (copied into the project on first use, or with copy_element): ${library.join(", ") || "(none)"}`);
+    lines.push("Create the element in the project with upsert_element (projectId) or copy it from another project with copy_element.");
     return new StudioError("unknown_element", lines.join("\n"));
   }
 }
 
-/** Testi di una scena in cui possono comparire menzioni @handle. */
+/** Texts of a scene where @handle mentions can appear. */
 function sceneTexts(s: Partial<SceneInput>): string[] {
   return [s.visualPrompt, s.motionPrompt, s.camera, s.actionStart, s.actionEnd, ...Object.values(s.continuity ?? {}), ...(s.mustNot ?? [])].filter(
     (t): t is string => typeof t === "string",
   );
 }
 
-/** Corpo della richiesta per un giudice, secondo la mappatura del registro. */
+/** Request body for a judge, according to the registry mapping. */
 function judgeInput(judge: JudgeConfig, system: string, prompt: string, mediaUrls: string[]): Record<string, unknown> {
   const input: Record<string, unknown> = { ...judge.input.fixed, [judge.input.prompt]: prompt };
   if (judge.input.system) input[judge.input.system] = system;

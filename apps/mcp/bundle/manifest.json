@@ -3,7 +3,7 @@
   "name": "fisvideo-creator",
   "display_name": "FisVideoCreator",
   "version": "0.2.0",
-  "description": "Orchestratore personale per video AI multi-scena: elements in SQLite, generazione via fal.",
+  "description": "Personal orchestrator for multi-scene AI videos: elements in SQLite, generation via CheaperInference.",
   "author": { "name": "Christian" },
   "server": {
     "type": "binary",

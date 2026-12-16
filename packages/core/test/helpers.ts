@@ -11,12 +11,12 @@ import { repoRoot, resolvePaths } from "../src/config.js";
 export function makeStudio(opts: { pollsBeforeDone?: number } = {}) {
   const dataDir = mkdtempSync(join(tmpdir(), "fisvideo-test-"));
   const rootDir = repoRoot();
-  const paths = { ...resolvePaths(rootDir), dataDir, dbPath: join(dataDir, "studio.db"), projectsDir: join(dataDir, "progetti"), exportsDir: join(dataDir, "esportazioni"), elementsDir: join(dataDir, "elements") };
+  const paths = { ...resolvePaths(rootDir), dataDir, dbPath: join(dataDir, "studio.db"), projectsDir: join(dataDir, "projects"), exportsDir: join(dataDir, "exports"), elementsDir: join(dataDir, "library", "elements") };
   const provider = new MockProvider(opts.pollsBeforeDone ?? 1);
   const studio = new Studio({
     repo: new Repository(openDb(paths.dbPath)),
     models: ModelRegistry.fromFile(paths.modelsConfigPath),
-    providers: { fal: provider },
+    providers: { cheaperinference: provider, fal: provider },
     paths,
     fetchFile: async (url) => ({
       data: new TextEncoder().encode("fake"),

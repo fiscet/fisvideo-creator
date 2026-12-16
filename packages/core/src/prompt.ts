@@ -1,12 +1,12 @@
 import type { Element, ElementImage, Scene } from "./domain/types.js";
 
 /**
- * Compilatore dei prompt: sostituisce le menzioni `@handle` con il nome
- * dell'element e allega descrizione e immagini di riferimento. È l'equivalente
- * delle "chiocciole" di Higgsfield.
+ * Prompt compiler: replaces `@handle` mentions with the element's name and
+ * attaches the description and reference images. It is the equivalent of
+ * Higgsfield's "@" mentions.
  */
 
-// Una menzione è @ seguita da lettere/numeri separati da trattini; non conta se preceduta da una parola (email).
+// A mention is @ followed by letters/numbers separated by hyphens; it does not count when preceded by a word (email).
 const MENTION_RE = /(?<![\w@.])@([a-z0-9]+(?:-[a-z0-9]+)*)/gi;
 
 export function extractMentions(text: string): string[] {
@@ -45,7 +45,7 @@ export interface ReferencePick {
 
 export type ReferenceRole = ElementImage["role"];
 
-/** Ruoli consigliati in base all'inquadratura; i progetti esistenti usano ancora primary/sheet/extra. */
+/** Recommended roles based on the shot; existing projects still use primary/sheet/extra. (The keyword lists match both English and Italian scene text.) */
 export function referenceRolesForScene(scene: Pick<Scene, "shotType" | "title" | "visualPrompt" | "actionStart" | "camera">): ReferenceRole[] {
   const text = [scene.title, scene.visualPrompt, scene.actionStart, scene.camera].join(" ").toLowerCase();
   const has = (...words: string[]) => words.some((word) => text.includes(word));
@@ -61,7 +61,7 @@ export function referenceRolesForScene(scene: Pick<Scene, "shotType" | "title" |
   return ["primary", "front", "side_right", "three_quarter_front", "three_quarter_rear", "sheet", "detail", "extra"];
 }
 
-/** Sceglie prima la vista più adatta alla scena, poi completa con le altre reference. */
+/** Picks the view that best fits the scene first, then completes with the other references. */
 export function pickReferences(elements: Element[], max: number, preferredRoles: ReferenceRole[] = []): ReferencePick[] {
   const picks: ReferencePick[] = [];
   const roleRank = new Map(preferredRoles.map((role, index) => [role, index]));
@@ -85,13 +85,13 @@ export interface RenderOptions {
   text: string;
   elements: Element[];
   styleNote?: string;
-  /** Aggiunge le schede degli element (usato per i keyframe; per i clip basta il testo). */
+  /** Adds the element sheets (used for keyframes; for clips the text is enough). */
   includeNotes: boolean;
-  /** Immagini di riferimento nell'ordine in cui sono inviate al modello. */
+  /** Reference images in the order they are sent to the model. */
   references?: ReferencePick[];
-  /** Altre immagini di riferimento (asset di progetto), inviate dopo quelle degli element. */
+  /** Other reference images (project assets), sent after those of the elements. */
   extraReferences?: { name: string; description: string }[];
-  /** Come scrivere un element al posto della sua menzione (default: il nome). */
+  /** How to write an element in place of its mention (default: the name). */
   mentionLabel?: (element: Element) => string;
 }
 

@@ -16,7 +16,7 @@ const MIME: Record<string, string> = {
   ".wav": "audio/wav",
 };
 
-/** Messaggio d'errore con stato HTTP e corpo della risposta di fal, quando ci sono. */
+/** Error message with the HTTP status and the body of fal's response, when available. */
 function describe(e: unknown): string {
   const err = e as { message?: string; status?: number; body?: unknown };
   const parts = [err.message ?? String(e)];
@@ -39,7 +39,7 @@ export class FalProvider implements MediaProvider {
     if (!this.apiKey) {
       throw new StudioError(
         "missing_api_key",
-        "FAL_KEY non impostata. Copia .env.example in .env nella cartella del progetto e inserisci la tua chiave fal.",
+        "FAL_KEY is not set. Copy .env.example to .env in the project folder and add your fal key.",
       );
     }
     fal.config({ credentials: this.apiKey });
@@ -56,7 +56,7 @@ export class FalProvider implements MediaProvider {
       const { request_id } = await fal.queue.submit(endpoint, { input });
       return { requestId: request_id };
     } catch (e) {
-      throw new StudioError("provider_error", `fal ha rifiutato la richiesta (${endpoint}): ${describe(e)}`);
+      throw new StudioError("provider_error", `fal rejected the request (${endpoint}): ${describe(e)}`);
     }
   }
 
@@ -79,7 +79,7 @@ export class FalProvider implements MediaProvider {
     if (typeof url !== "string") {
       return {
         state: "failed",
-        error: `Risposta senza URL al percorso "${model.output.urlPath}". Controlla il campo output.urlPath in config/models.json. Risposta: ${JSON.stringify(r.data).slice(0, 300)}`,
+        error: `Response without a URL at path "${model.output.urlPath}". Check output.urlPath in config/models.json. Response: ${JSON.stringify(r.data).slice(0, 300)}`,
       };
     }
     return { state: "done", outputUrl: url, raw: r.data };
@@ -93,7 +93,7 @@ export class FalProvider implements MediaProvider {
     try {
       return await fal.storage.upload(new File([blob], basename(filePath), { type }));
     } catch (e) {
-      throw new StudioError("provider_error", `Upload su fal non riuscito per ${basename(filePath)}: ${describe(e)}`);
+      throw new StudioError("provider_error", `Upload to fal failed for ${basename(filePath)}: ${describe(e)}`);
     }
   }
 }
