@@ -186,3 +186,14 @@ describe("documents: sections, selection, editing", () => {
     expect(parseProjectConfig({ promptSources: [{ id: "a", doc: "bible", heading: "x" }] }).promptSources![0]).toMatchObject({ take: "items", stages: ["keyframe"], level: 1, placement: "end" });
   });
 });
+
+describe("forbiddenTerms: exceptions", () => {
+  it("what follows 'except' is not a prohibition", async () => {
+    const { forbiddenTerms } = await import("../src/text-analysis.js");
+    const flat = (t: string) => forbiddenTerms(t).flat();
+    expect(flat("No guardrails, fences, walls or barriers along the edge, except the low stone wall at the bend.")).toContain("fence");
+    expect(flat("No guardrails, fences, walls or barriers along the edge, except the low stone wall at the bend.")).not.toContain("wall");
+    expect(flat("No guardrails, fences or walls along the edge.")).toContain("wall");
+    expect(flat("No guardrails or fences along the edge, except the low stone wall at the bend.")).not.toContain("wall");
+  });
+});

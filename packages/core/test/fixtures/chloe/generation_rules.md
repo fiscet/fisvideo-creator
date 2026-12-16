@@ -126,7 +126,7 @@ Do not switch models automatically. New models or unapproved workflows require a
 
 Every video prompt must be concise, specific and action-oriented.
 
-Maximum target length: **1,500 characters**, where required by the generation workflow.
+Maximum target length: **700 characters**, where required by the generation workflow.
 
 ### Recommended prompt structure
 

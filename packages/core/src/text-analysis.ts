@@ -41,9 +41,12 @@ export function forbiddenTerms(text: string): string[][] {
   const out: string[][] = [];
   const re = /\b(?:never|no|without|must not|do not|does not|don't|doesn't)\b[:\s]+([^.;\n]+)/gi;
   for (const m of text.matchAll(re)) {
-    for (const chunk of m[1]!.split(/,|\bor\b|\band\b|\/|;/i)) {
+    // What follows "except" is an exception: the terms it names are no longer prohibited.
+    const split = m[1]!.split(/(?:,\s*)?\b(?:except|apart from|other than|unless|with one exception)\b/i);
+    const excepted = new Set(contentWords(split.slice(1).join(" ")));
+    for (const chunk of split[0]!.split(/,|\bor\b|\band\b|\/|;/i)) {
       const cw = contentWords(chunk).slice(0, 3);
-      if (cw.length) out.push(cw);
+      if (cw.length && !cw.some((w) => excepted.has(w))) out.push(cw);
     }
   }
   return out;

@@ -172,15 +172,14 @@ describe("Chloe: compiled prompts from the project's own documents", () => {
     expect(provider.submissions).toHaveLength(0);
   });
 
-  it("lint reports what really drifts: the 1,500-character limit and the $1 cap, and finds the shot list matching scenes.md", async () => {
+  it("lint reports what really drifts: the $1 cap before the import, and finds the shot list matching scenes.md", async () => {
     const { studio, project } = await chloe();
     const before = studio.lintDocs(project.id).issues;
-    expect(before.find((i) => i.code === "limit_drift")!.message).toMatch(/1500-character.*limit in force is 700/);
+    expect(before.find((i) => i.code === "limit_drift")).toBeUndefined(); // the fixture says 700, as in force
     expect(before.find((i) => i.code === "config_drift")!.message).toMatch(/\$1\b.*no per-scene cap/);
     expect(before.some((i) => i.code === "scene_undocumented" || i.code === "scene_orphan")).toBe(false);
     expect(before.filter((i) => i.severity === "error")).toEqual([]);
     studio.importProjectConfig(project.id, { apply: true });
-    studio.updateProject(project.id, { config: { clipPromptMaxChars: 1500 } });
     const after = studio.lintDocs(project.id).issues;
     expect(after.some((i) => i.code === "limit_drift" || i.code === "config_drift")).toBe(false);
   });
